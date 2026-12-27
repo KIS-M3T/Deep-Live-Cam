@@ -1,3 +1,4 @@
+import hashlib
 import os
 import ssl
 import threading
@@ -25,6 +26,10 @@ MODEL_SIZES: Dict[str, int] = {
     "buffalo_l/buffalo_l/genderage.onnx": 1322532,
     "buffalo_l/buffalo_l/w600k_r50.onnx": 174383860,
 }
+
+# Optional SHA-256 checksums for supply-chain verification. When an entry is
+# present for a model name, downloads and cached files must match it exactly.
+MODEL_SHA256: Dict[str, str] = {}
 
 _LOCKS: Dict[str, threading.Lock] = {}
 _LOCKS_GUARD = threading.Lock()
@@ -61,6 +66,46 @@ def local_path(name: str, dest_dir: Optional[str] = None) -> str:
 
 def expected_size(name: str) -> Optional[int]:
     return MODEL_SIZES.get(name.replace(os.sep, "/"))
+
+
+def expected_sha256(name: str) -> Optional[str]:
+    digest = MODEL_SHA256.get(name.replace(os.sep, "/"))
+    return digest.lower() if digest else None
+
+
+def compute_sha256(path: str, chunk_size: int = CHUNK_SIZE) -> str:
+    """Compute the lowercase hexadecimal SHA-256 digest of a file."""
+    hasher = hashlib.sha256()
+    with open(path, "rb") as handle:
+        while True:
+            chunk = handle.read(chunk_size)
+            if not chunk:
+                break
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+def verify_model_integrity(name: str, path: str) -> bool:
+    """Verify file existence, registered byte size, and registered SHA-256."""
+    if not os.path.isfile(path) or os.path.getsize(path) <= 0:
+        return False
+    size = expected_size(name)
+    if size is not None and os.path.getsize(path) != size:
+        print(
+            f"[DLC.MODELS] Integrity check failed for {name}: "
+            f"size {os.path.getsize(path)} != expected {size}."
+        )
+        return False
+    digest = expected_sha256(name)
+    if digest is not None:
+        actual = compute_sha256(path)
+        if actual != digest:
+            print(
+                f"[DLC.MODELS] Integrity check failed for {name}: "
+                f"SHA-256 {actual} != expected {digest}."
+            )
+            return False
+    return True
 
 
 def is_present(name: str, dest_dir: Optional[str] = None) -> bool:
@@ -128,6 +173,20 @@ def _download(name: str, url: str, target: str, size: Optional[int]) -> bool:
             pass
         return False
 
+    digest = expected_sha256(name)
+    if digest is not None:
+        actual = compute_sha256(partial)
+        if actual != digest:
+            print(
+                f"[DLC.MODELS] {name} SHA-256 {actual} does not match expected "
+                f"{digest}. Discarding."
+            )
+            try:
+                os.remove(partial)
+            except OSError:
+                pass
+            return False
+
     try:
         os.replace(partial, target)
     except OSError as error:
@@ -144,7 +203,13 @@ def ensure_model(
 
     with _lock_for(target):
         if is_present(name, dest_dir):
-            return target
+            if verify_model_integrity(name, target):
+                return target
+            print(f"[DLC.MODELS] Removing corrupted model file {name} and re-downloading...")
+            try:
+                os.remove(target)
+            except OSError:
+                pass
         if not quiet:
             print(f"[DLC.MODELS] {name} not found in models folder, downloading...")
         if _download(name, resolve_url(name), target, expected_size(name)):
