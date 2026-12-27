@@ -21,8 +21,10 @@ CELEBA_GLASSES_CLASS = 6
 CELEBA_HAIR_CLASS = 17
 
 DEFAULT_OCCLUSION_MODELS: Tuple[str, ...] = (
+    "xseg.onnx",
     "occluder.onnx",
     "xseg_1.onnx",
+    "face_parsing_resnet18.onnx",
     "face_parser.onnx",
     "bisenet_resnet_34.onnx",
 )
