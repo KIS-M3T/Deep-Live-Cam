@@ -133,6 +133,8 @@ def process_video_in_memory(source_path: str, target_path: str, fps: float, fps_
         get_video_dimensions,
         estimate_frame_count,
         get_temp_output_path,
+        select_video_encoder,
+        software_fallback_encoder,
     )
 
     temp_output_path = get_temp_output_path(target_path)
@@ -165,73 +167,19 @@ def process_video_in_memory(source_path: str, target_path: str, fps: float, fps_
     frame_size = width * height * 3
 
     # --- Build encoder arguments ---
-    encoder = modules.globals.video_encoder
-    encoder_options: List[str] = []
-    is_hw_encoder = False
-
-    if 'CUDAExecutionProvider' in modules.globals.execution_providers:
-        if encoder == 'libx264':
-            encoder = 'h264_nvenc'
-            is_hw_encoder = True
-            encoder_options = [
-                '-preset', 'p4', '-tune', 'hq', '-rc', 'vbr',
-                '-cq', str(modules.globals.video_quality), '-b:v', '0',
-            ]
-        elif encoder == 'libx265':
-            encoder = 'hevc_nvenc'
-            is_hw_encoder = True
-            encoder_options = [
-                '-preset', 'p4', '-tune', 'hq', '-rc', 'vbr',
-                '-cq', str(modules.globals.video_quality), '-b:v', '0',
-            ]
-    elif 'DmlExecutionProvider' in modules.globals.execution_providers:
-        if encoder == 'libx264':
-            encoder = 'h264_amf'
-            is_hw_encoder = True
-            encoder_options = [
-                '-quality', 'quality', '-rc', 'vbr_latency',
-                '-qp_i', str(modules.globals.video_quality),
-                '-qp_p', str(modules.globals.video_quality),
-            ]
-        elif encoder == 'libx265':
-            encoder = 'hevc_amf'
-            is_hw_encoder = True
-            encoder_options = [
-                '-quality', 'quality', '-rc', 'vbr_latency',
-                '-qp_i', str(modules.globals.video_quality),
-                '-qp_p', str(modules.globals.video_quality),
-            ]
-
-    if not is_hw_encoder:
-        if encoder == 'libx264':
-            encoder_options = [
-                '-preset', 'medium',
-                '-crf', str(modules.globals.video_quality),
-                '-tune', 'film',
-            ]
-        elif encoder == 'libx265':
-            encoder_options = [
-                '-preset', 'medium',
-                '-crf', str(modules.globals.video_quality),
-                '-x265-params', 'log-level=error',
-            ]
-        elif encoder == 'libvpx-vp9':
-            encoder_options = [
-                '-crf', str(modules.globals.video_quality),
-                '-b:v', '0', '-cpu-used', '2',
-            ]
+    encoder, encoder_options, is_hw_encoder = select_video_encoder(
+        modules.globals.video_encoder,
+        modules.globals.video_quality,
+        modules.globals.execution_providers,
+        pipe_mode=True,
+    )
 
     # --- Attempt pipeline (hw encoder first, then sw fallback) ---
     encoders_to_try = [(encoder, encoder_options)]
     if is_hw_encoder:
-        # Software fallback
-        sw_encoder = 'libx264'
-        sw_options = [
-            '-preset', 'medium',
-            '-crf', str(modules.globals.video_quality),
-            '-tune', 'film',
-        ]
-        encoders_to_try.append((sw_encoder, sw_options))
+        encoders_to_try.append(
+            software_fallback_encoder(encoder, modules.globals.video_quality)
+        )
 
     for attempt, (enc, enc_opts) in enumerate(encoders_to_try):
         # Reset interpolation state on retry

@@ -27,6 +27,52 @@ def _detect_torch_cuda() -> bool:
         return False
 
 
+def _detect_cuda_compute_capability() -> Tuple[int, int] | None:
+    try:
+        import torch  # noqa: WPS433 — local import, avoid hard dep at module load
+        if not torch.cuda.is_available():
+            return None
+        major, minor = torch.cuda.get_device_capability(0)
+        return (int(major), int(minor))
+    except Exception:
+        return None
+
+
+def _detect_cuda_device_name() -> str | None:
+    try:
+        import torch  # noqa: WPS433 — local import, avoid hard dep at module load
+        if not torch.cuda.is_available():
+            return None
+        return str(torch.cuda.get_device_name(0))
+    except Exception:
+        return None
+
+
+_UNSET = object()
+
+
+def supports_fp16_tensor_cores(
+    capability: Tuple[int, int] | None | object = _UNSET,
+    device_name: str | None | object = _UNSET,
+) -> bool:
+    """Return True when the GPU supports stable FP16 Tensor Core inference.
+
+    Ampere and newer (compute capability >= 8.0) and Turing RTX / data-center
+    GPUs (7.5, excluding GTX 16xx which lack Tensor Cores) can safely run
+    ``inswapper_128_fp16.onnx``. Older Pascal/Maxwell cards and GTX 16xx fall
+    back to FP32 to avoid NaN artifacts.
+    """
+    cap = CUDA_COMPUTE_CAPABILITY if capability is _UNSET else capability
+    name = CUDA_DEVICE_NAME if device_name is _UNSET else device_name
+    if not isinstance(cap, tuple):
+        return False
+    if cap >= (8, 0):
+        return True
+    if cap == (7, 5):
+        return not (isinstance(name, str) and "GTX 16" in name.upper())
+    return False
+
+
 def _detect_onnx_providers() -> List[str]:
     try:
         import onnxruntime
@@ -36,6 +82,11 @@ def _detect_onnx_providers() -> List[str]:
 
 
 HAS_TORCH_CUDA: bool = _detect_torch_cuda()
+CUDA_COMPUTE_CAPABILITY: Tuple[int, int] | None = _detect_cuda_compute_capability()
+CUDA_DEVICE_NAME: str | None = _detect_cuda_device_name()
+SUPPORTS_FP16_TENSOR_CORES: bool = supports_fp16_tensor_cores(
+    CUDA_COMPUTE_CAPABILITY, CUDA_DEVICE_NAME
+)
 ONNX_PROVIDERS: List[str] = _detect_onnx_providers()
 HAS_CUDA_PROVIDER: bool = "CUDAExecutionProvider" in ONNX_PROVIDERS
 HAS_COREML_PROVIDER: bool = "CoreMLExecutionProvider" in ONNX_PROVIDERS

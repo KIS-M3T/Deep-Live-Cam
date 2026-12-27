@@ -1,11 +1,12 @@
 import glob
 import mimetypes
 import os
+import platform
 import shutil
 import subprocess
 import urllib
 from pathlib import Path
-from typing import List, Any
+from typing import List, Any, Optional, Tuple
 from tqdm import tqdm
 
 import modules.globals
@@ -196,111 +197,113 @@ def extract_frames(target_path: str, fps_str: str = None) -> None:
     )
 
 
+def _videotoolbox_quality(video_quality: int) -> int:
+    """Map an FFmpeg CRF value (0-51, lower=better) to VideoToolbox q:v (1-100, higher=better)."""
+    return max(1, min(100, round(100 - video_quality * 1.5)))
+
+
+def select_video_encoder(
+    requested_encoder: str,
+    video_quality: int,
+    execution_providers: List[str],
+    *,
+    pipe_mode: bool = False,
+    platform_name: Optional[str] = None,
+) -> Tuple[str, List[str], bool]:
+    """Select the optimal FFmpeg video encoder and options for the active hardware.
+
+    Returns ``(encoder, encoder_options, is_hw_encoder)``.
+    """
+    current_platform = platform.system() if platform_name is None else platform_name
+    quality_str = str(video_quality)
+
+    if 'CUDAExecutionProvider' in execution_providers:
+        preset = 'p4' if pipe_mode else 'p7'
+        if requested_encoder == 'libx264':
+            opts = ['-preset', preset, '-tune', 'hq', '-rc', 'vbr', '-cq', quality_str, '-b:v', '0']
+            if not pipe_mode:
+                opts.extend(['-multipass', 'fullres'])
+            return 'h264_nvenc', opts, True
+        if requested_encoder == 'libx265':
+            return 'hevc_nvenc', [
+                '-preset', preset, '-tune', 'hq', '-rc', 'vbr', '-cq', quality_str, '-b:v', '0',
+            ], True
+
+    elif 'CoreMLExecutionProvider' in execution_providers and current_platform == 'Darwin':
+        vt_q = str(_videotoolbox_quality(video_quality))
+        if requested_encoder == 'libx264':
+            return 'h264_videotoolbox', ['-q:v', vt_q, '-allow_sw', '1'], True
+        if requested_encoder == 'libx265':
+            return 'hevc_videotoolbox', ['-q:v', vt_q, '-allow_sw', '1'], True
+
+    elif 'DmlExecutionProvider' in execution_providers:
+        if requested_encoder == 'libx264':
+            return 'h264_amf', [
+                '-quality', 'quality', '-rc', 'vbr_latency',
+                '-qp_i', quality_str, '-qp_p', quality_str,
+            ], True
+        if requested_encoder == 'libx265':
+            return 'hevc_amf', [
+                '-quality', 'quality', '-rc', 'vbr_latency',
+                '-qp_i', quality_str, '-qp_p', quality_str,
+            ], True
+
+    if requested_encoder == 'libx264':
+        return 'libx264', ['-preset', 'medium', '-crf', quality_str, '-tune', 'film'], False
+    if requested_encoder == 'libx265':
+        return 'libx265', ['-preset', 'medium', '-crf', quality_str, '-x265-params', 'log-level=error'], False
+    if requested_encoder == 'libvpx-vp9':
+        return 'libvpx-vp9', ['-crf', quality_str, '-b:v', '0', '-cpu-used', '2'], False
+    return requested_encoder, [], False
+
+
+def software_fallback_encoder(hw_encoder: str, video_quality: int) -> Tuple[str, List[str]]:
+    """Return the matching software encoder and options when a hardware encoder fails."""
+    quality_str = str(video_quality)
+    if hw_encoder.startswith('hevc_') or '265' in hw_encoder:
+        return 'libx265', ['-preset', 'medium', '-crf', quality_str, '-x265-params', 'log-level=error']
+    return 'libx264', ['-preset', 'medium', '-crf', quality_str, '-tune', 'film']
+
+
 def create_video(target_path: str, fps: float = 30.0, fps_str: str = None) -> bool:
     """Create video with hardware-accelerated encoding and optimized settings."""
     temp_output_path = get_temp_output_path(target_path)
     temp_directory_path = get_temp_directory_path(target_path)
-    
-    # Determine optimal encoder based on available hardware
-    encoder = modules.globals.video_encoder
-    encoder_options = []
-    
-    # GPU-accelerated encoding options
-    if 'CUDAExecutionProvider' in modules.globals.execution_providers:
-        # NVIDIA GPU encoding
-        if encoder == 'libx264':
-            encoder = 'h264_nvenc'
-            encoder_options = [
-                "-preset", "p7",  # Highest quality preset for NVENC
-                "-tune", "hq",  # High quality tuning
-                "-rc", "vbr",  # Variable bitrate
-                "-cq", str(modules.globals.video_quality),  # Quality level
-                "-b:v", "0",  # Let CQ control bitrate
-                "-multipass", "fullres",  # Two-pass encoding for better quality
-            ]
-        elif encoder == 'libx265':
-            encoder = 'hevc_nvenc'
-            encoder_options = [
-                "-preset", "p7",
-                "-tune", "hq",
-                "-rc", "vbr",
-                "-cq", str(modules.globals.video_quality),
-                "-b:v", "0",
-            ]
-    elif 'DmlExecutionProvider' in modules.globals.execution_providers:
-        # AMD/Intel GPU encoding (DirectML on Windows)
-        if encoder == 'libx264':
-            # Try AMD AMF encoder
-            encoder = 'h264_amf'
-            encoder_options = [
-                "-quality", "quality",  # Quality mode
-                "-rc", "vbr_latency",
-                "-qp_i", str(modules.globals.video_quality),
-                "-qp_p", str(modules.globals.video_quality),
-            ]
-        elif encoder == 'libx265':
-            encoder = 'hevc_amf'
-            encoder_options = [
-                "-quality", "quality",
-                "-rc", "vbr_latency",
-                "-qp_i", str(modules.globals.video_quality),
-                "-qp_p", str(modules.globals.video_quality),
-            ]
-    else:
-        # CPU encoding with optimized settings
-        if encoder == 'libx264':
-            encoder_options = [
-                "-preset", "medium",  # Balance speed/quality
-                "-crf", str(modules.globals.video_quality),
-                "-tune", "film",  # Optimize for film content
-            ]
-        elif encoder == 'libx265':
-            encoder_options = [
-                "-preset", "medium",
-                "-crf", str(modules.globals.video_quality),
-                "-x265-params", "log-level=error",
-            ]
-        elif encoder == 'libvpx-vp9':
-            encoder_options = [
-                "-crf", str(modules.globals.video_quality),
-                "-b:v", "0",  # Constant quality mode
-                "-cpu-used", "2",  # Speed vs quality (0-5, lower=slower/better)
-            ]
-    
+
+    encoder, encoder_options, is_hw_encoder = select_video_encoder(
+        modules.globals.video_encoder,
+        modules.globals.video_quality,
+        modules.globals.execution_providers,
+        pipe_mode=False,
+    )
+
     r_value = fps_str if fps_str else str(fps)
 
-    # Build ffmpeg command
     ffmpeg_args = [
         "-r", r_value,
         "-i", os.path.join(temp_directory_path, "%04d.png"),
         "-c:v", encoder,
-    ]
-    
-    # Add encoder-specific options
-    ffmpeg_args.extend(encoder_options)
-    
-    # Add common options
-    ffmpeg_args.extend([
+        *encoder_options,
         "-pix_fmt", "yuv420p",
         "-movflags", "+faststart",  # Enable fast start for web playback
         "-vf", "colorspace=bt709:iall=bt601-6-625:fast=1",
         "-y",
         temp_output_path,
-    ])
-    
+    ]
+
     # Try with hardware encoder first, fallback to software if it fails
     success = run_ffmpeg(ffmpeg_args)
-    
-    if not success and encoder in ['h264_nvenc', 'hevc_nvenc', 'h264_amf', 'hevc_amf']:
-        # Fallback to software encoding
+
+    if not success and is_hw_encoder:
         print(f"Hardware encoding with {encoder} failed, falling back to software encoding...")
-        fallback_encoder = 'libx264' if 'h264' in encoder else 'libx265'
+        fallback_encoder, fallback_options = software_fallback_encoder(
+            encoder, modules.globals.video_quality
+        )
         ffmpeg_args_fallback = [
             "-r", r_value,
             "-i", os.path.join(temp_directory_path, "%04d.png"),
             "-c:v", fallback_encoder,
-            "-preset", "medium",
-            "-crf", str(modules.globals.video_quality),
+            *fallback_options,
             "-pix_fmt", "yuv420p",
             "-movflags", "+faststart",
             "-vf", "colorspace=bt709:iall=bt601-6-625:fast=1",
