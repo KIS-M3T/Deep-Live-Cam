@@ -1,12 +1,15 @@
 """Feathered compositing for the GPEN and GFPGAN enhancers."""
+from __future__ import annotations
+
 from functools import lru_cache
+from typing import Any, Optional, Tuple
 
 import cv2
 import numpy as np
 
 
 @lru_cache(maxsize=8)
-def _face_mask(size: int, gpen: bool) -> np.ndarray:
+def _face_mask(size: int, gpen: bool) -> np.ndarray[Any, Any]:
     """Feather inside the aligned crop so the square border has zero opacity."""
     mask = np.zeros((size, size), np.float32)
     # The mouth sits lower in GPEN's crop. Keep it inside the feather
@@ -19,10 +22,15 @@ def _face_mask(size: int, gpen: bool) -> np.ndarray:
                             borderType=cv2.BORDER_CONSTANT)
 
 
-def _bounds(frame, inverse, size, bbox):
+def _bounds(
+    frame: np.ndarray[Any, Any],
+    inverse: np.ndarray[Any, Any],
+    size: int,
+    bbox: Optional[Any],
+) -> Tuple[int, int, int, int]:
     h, w = frame.shape[:2]
     if bbox is None:
-        corners = np.float32([[0, 0], [0, size], [size, 0], [size, size]])
+        corners = np.array([[0, 0], [0, size], [size, 0], [size, size]], dtype=np.float32)
         warped = cv2.transform(corners[None], inverse)[0]
         left, top = warped.min(axis=0)
         right, bottom = warped.max(axis=0)
@@ -32,7 +40,14 @@ def _bounds(frame, inverse, size, bbox):
             min(w, int(np.ceil(right))), min(h, int(np.ceil(bottom))))
 
 
-def paste_face(frame, crop, inverse, bbox=None, *, gpen=False):
+def paste_face(
+    frame: np.ndarray[Any, Any],
+    crop: np.ndarray[Any, Any],
+    inverse: np.ndarray[Any, Any],
+    bbox: Optional[Any] = None,
+    *,
+    gpen: bool = False,
+) -> np.ndarray[Any, Any]:
     """Blend an enhanced crop in place, preserving the background."""
     size = crop.shape[0]
     if bbox is not None and (len(bbox) < 4 or not np.isfinite(bbox[:4]).all()):

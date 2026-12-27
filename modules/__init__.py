@@ -1,4 +1,8 @@
+from __future__ import annotations
+
 import os
+from typing import Any, Optional, Sequence
+
 import cv2
 import numpy as np
 
@@ -10,7 +14,7 @@ import numpy as np
 # through NumPy (which uses Python's unicode-aware file I/O) and decoding them
 # in memory sidesteps that limitation. Returns None on failure, matching
 # cv2.imread() so it stays a drop-in replacement.
-def imread_unicode(path, flags=cv2.IMREAD_COLOR):
+def imread_unicode(path: str, flags: int = cv2.IMREAD_COLOR) -> Optional[np.ndarray[Any, Any]]:
     try:
         data = np.fromfile(path, dtype=np.uint8)
         if data.size == 0:
@@ -24,12 +28,14 @@ def imread_unicode(path, flags=cv2.IMREAD_COLOR):
 # cv2.imwrite() has the same ANSI-path limitation, so we encode the image in
 # memory and write the bytes out with NumPy's unicode-aware file I/O. Returns
 # True/False like cv2.imwrite() so it stays a drop-in replacement.
-def imwrite_unicode(path, img, params=None):
+def imwrite_unicode(
+    path: str, img: np.ndarray[Any, Any], params: Optional[Sequence[int]] = None
+) -> bool:
     try:
         root, ext = os.path.splitext(path)
         if not ext:
             ext = ".png"
-        result, encoded_img = cv2.imencode(ext, img, params if params is not None else [])
+        result, encoded_img = cv2.imencode(ext, img, list(params) if params is not None else [])
         if not result:
             return False
         encoded_img.tofile(path)

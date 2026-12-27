@@ -26,6 +26,7 @@ except ImportError:
 import modules.globals
 import modules.metadata
 import modules.ui as ui
+from modules.logging_config import configure_logging
 from modules.processors.frame.core import get_frame_processors_modules, process_video_in_memory
 from modules.utilities import has_image_extension, is_image, is_video, detect_fps, get_processing_fps_ratio, create_video, extract_frames, get_temp_frame_paths, finalize_output, create_temp, clean_temp, normalize_output_path
 
@@ -343,6 +344,7 @@ def destroy(to_quit=True) -> None:
 
 def run() -> None:
     parse_args()
+    configure_logging(modules.globals.log_level)
     if not pre_check():
         return
     for frame_processor in get_frame_processors_modules(modules.globals.frame_processors):
