@@ -17,8 +17,10 @@ class FaceBlendTest(unittest.TestCase):
             bbox=np.float32([100, 60, 260, 260]),
             kps=np.float32([[143, 130], [217, 130], [180, 167], [152, 209], [208, 209]]),
         )
-        self.enterContext(patch.multiple(settings, forehead_height=1.0, mouth_mask=False,
-                                         opacity=1.0, poisson_blend=False, many_faces=False))
+        patcher = patch.multiple(settings, forehead_height=1.0, mouth_mask=False,
+                                 opacity=1.0, poisson_blend=False, many_faces=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def check_blend(self, result):
         y, x = np.ogrid[:320, :360]

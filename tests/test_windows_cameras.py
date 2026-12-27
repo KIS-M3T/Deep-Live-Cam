@@ -22,10 +22,18 @@ def stream(opened=True, readable=True):
 
 class WindowsCameraTest(unittest.TestCase):
     def setUp(self):
-        self.enumerate = self.enterContext(patch("cv2_enumerate_cameras.enumerate_cameras"))
-        self.enterContext(patch("modules.video_capture.platform.system", return_value="Windows"))
-        self.enterContext(patch.object(VideoCapturer, "_measure_fps", return_value=30.0))
-        self.open = self.enterContext(patch.object(cv2, "VideoCapture"))
+        enum_patch = patch("cv2_enumerate_cameras.enumerate_cameras")
+        self.enumerate = enum_patch.start()
+        self.addCleanup(enum_patch.stop)
+        sys_patch = patch("modules.video_capture.platform.system", return_value="Windows")
+        sys_patch.start()
+        self.addCleanup(sys_patch.stop)
+        fps_patch = patch.object(VideoCapturer, "_measure_fps", return_value=30.0)
+        fps_patch.start()
+        self.addCleanup(fps_patch.stop)
+        open_patch = patch.object(cv2, "VideoCapture")
+        self.open = open_patch.start()
+        self.addCleanup(open_patch.stop)
 
     def test_directshow_error_does_not_block_msmf_or_repeat_on_start(self):
         self.enumerate.side_effect = [

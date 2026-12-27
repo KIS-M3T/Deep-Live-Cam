@@ -17,9 +17,13 @@ from modules.processors.frame import face_swapper as swapper
 
 class ForeheadTest(unittest.TestCase):
     def setUp(self):
-        self.enterContext(patch.multiple(settings, forehead_height=1.0, mouth_mask=False,
-                                         opacity=1.0, poisson_blend=False))
-        self.enterContext(patch.object(swapper, "_HAS_TORCH_CUDA", False))
+        settings_patch = patch.multiple(settings, forehead_height=1.0, mouth_mask=False,
+                                        opacity=1.0, poisson_blend=False)
+        settings_patch.start()
+        self.addCleanup(settings_patch.stop)
+        cuda_patch = patch.object(swapper, "_HAS_TORCH_CUDA", False)
+        cuda_patch.start()
+        self.addCleanup(cuda_patch.stop)
         self.frame = np.full((200, 200, 3), 30, np.uint8)
         self.fake = np.full((128, 128, 3), 220, np.uint8)
         self.matrix = np.float32([[1, 0, -30], [0, 1, -40]])
