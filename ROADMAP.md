@@ -89,10 +89,10 @@ This roadmap tracks the evolution of the **KIS-M3T/Deep-Live-Cam** fork from the
 ## Milestone 5 — Extreme GPU Performance & Production Packaging
 **Goal:** Maximize frame rate, minimize end-to-end latency, and ship a polished, well-documented product.
 
-- [ ] **`TensorrtExecutionProvider` support**: Add optional TensorRT EP with persistent engine cache (`models/.trt_cache`), FP16 build flags, and automatic fallback to CUDA EP.
-- [ ] **GPU-resident pre/post-processing**: Keep affine warping, mask compositing, color transfer, and blending on GPU tensors where available (PyTorch/CUDA) to eliminate CPU↔GPU round-trips at 1080p.
-- [ ] **Reproducible benchmarking suite**: Upgrade `benchmark_pipeline.py` to output p50/p95/p99 stage latencies, throughput (FPS), and peak VRAM/RAM as JSON + Markdown tables.
-- [ ] **Repository slimming**: Move multi-megabyte demo GIFs out of active git tree (or Git LFS/release assets) where appropriate.
-- [ ] **Documentation & packaging**: Add `ARCHITECTURE.md`, `CHANGELOG.md`, updated `README.md` with clear installation profiles (CUDA / DirectML / Apple Silicon / CPU), and polished launchers.
+- [x] **`TensorrtExecutionProvider` support (`modules/tensorrt_provider.py`)**: Opt-in TensorRT EP (`--tensorrt`) with persistent engine and timing cache (`models/.trt_cache/`), FP16 gated by Tensor Core capability, and automatic fallback to CUDA EP.
+- [x] **GPU-resident compositing helper (`modules/gpu_compositor.py`)**: Fused PyTorch CUDA tensor / OpenCV SIMD uint8 `composite_crop()` and `sharpen_crop()` extracted and wired into `fast_paste_back()`.
+- [x] **Reproducible benchmarking suite (`modules/benchmark_suite.py`, `benchmark_pipeline.py`)**: Added deterministic `--synthetic` and `--camera` modes outputting p50/p95/p99 stage latencies, effective FPS, and peak RAM/VRAM as JSON and Markdown tables.
+- [x] **Repository slimming policy**: Added `models/.trt_cache/` to `.gitignore` and documented Git LFS / release-asset policy in `ARCHITECTURE.md` (existing upstream `media/*.gif` kept intact to avoid destructive history rewrite).
+- [x] **Documentation & packaging**: Added `ARCHITECTURE.md`, `CHANGELOG.md`, and updated `README.md` with fork features and CLI recipes.
 
 **Acceptance Criteria:** Documented benchmark improvements over Milestone 1 baseline; clean single-command setup per hardware target; full documentation complete.

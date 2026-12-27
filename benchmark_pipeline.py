@@ -1,181 +1,172 @@
-"""Standalone pipeline benchmark — no UI required.
+"""Standalone pipeline benchmark — supports deterministic synthetic & live webcam modes.
 
-Captures 200 frames from the webcam and runs the full face swap pipeline,
-printing per-stage timing and effective FPS.
+Examples:
+    python benchmark_pipeline.py --synthetic --frames 60 --resolution 1280x720
+    python benchmark_pipeline.py --synthetic --json-out bench.json --md-out bench.md
+    python benchmark_pipeline.py --camera --frames 200
 """
-import os, sys, time, cv2, numpy as np, queue, threading
 
-# PATH fix for cuDNN (Windows only)
-if sys.platform == "win32":
-    _sp = os.path.join(sys.prefix, "Lib", "site-packages")
-    _torch_lib = os.path.join(_sp, "torch", "lib")
-    if os.path.isdir(_torch_lib):
-        os.environ["PATH"] = _torch_lib + os.pathsep + os.environ["PATH"]
+from __future__ import annotations
 
-import insightface
-from insightface.app import FaceAnalysis
-from modules.processors.frame.face_swapper import _fast_paste_back
+import argparse
+import os
+import queue
+import sys
+import threading
+import time
+from typing import Tuple
+
+import cv2
+import numpy as np
+
 from modules import platform_info
-
-platform_info.print_banner()
-
-# Pick providers based on what's actually available on this machine.
-if platform_info.HAS_CUDA_PROVIDER:
-    _providers = ["CUDAExecutionProvider", "CPUExecutionProvider"]
-elif platform_info.HAS_COREML_PROVIDER:
-    _providers = ["CoreMLExecutionProvider", "CPUExecutionProvider"]
-else:
-    _providers = ["CPUExecutionProvider"]
-
-# --- Init models (same as the app) ---
-print(f"Loading models with providers={_providers}...")
-fa = FaceAnalysis(
-    name="buffalo_l",
-    providers=_providers,
-    allowed_modules=["detection", "recognition", "landmark_2d_106"],
+from modules.benchmark_suite import (
+    format_markdown_report,
+    run_synthetic_benchmark,
+    save_benchmark_json,
+    save_benchmark_markdown,
 )
-fa.prepare(ctx_id=0, det_size=(640, 640))
-swap_model = insightface.model_zoo.get_model(
-    "models/inswapper_128.onnx",
-    providers=_providers,
-)
-face_size = swap_model.input_size[0]
-aimg_dummy = np.empty((face_size, face_size, 3), dtype=np.uint8)
 
-# --- Camera setup ---
-# Windows: DirectShow explicit for MJPEG 1080p60 support.
-# macOS/Linux: default backend (AVFoundation / V4L2).
-print("Opening camera at 1080p60 MJPEG...")
-if sys.platform == "win32":
-    cap = cv2.VideoCapture(0, cv2.CAP_DSHOW)
-else:
-    cap = cv2.VideoCapture(0)
-cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
-cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
-cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
-cap.set(cv2.CAP_PROP_FPS, 60)
-time.sleep(0.5)
 
-# Warmup + get source face
-for _ in range(15):
-    cap.read()
-ret, src_frame = cap.read()
-faces = fa.get(src_frame)
-if not faces:
-    print("ERROR: No face detected in warmup frame")
-    cap.release()
-    sys.exit(1)
-source_face = faces[0]
-print(f"Source face acquired. Frame: {src_frame.shape}")
+def _parse_resolution(value: str) -> Tuple[int, int]:
+    try:
+        w_str, h_str = value.lower().split("x", 1)
+        w, h = int(w_str), int(h_str)
+        if w <= 0 or h <= 0:
+            raise ValueError
+        return w, h
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            f"Invalid resolution {value!r}; expected WIDTHxHEIGHT (e.g. 1280x720)"
+        ) from exc
 
-# --- Capture thread (same as app) ---
-capture_queue = queue.Queue(maxsize=2)
-stop_event = threading.Event()
 
-def capture_thread():
-    while not stop_event.is_set():
-        ret, frame = cap.read()
-        if not ret:
-            break
-        try:
-            capture_queue.put_nowait(frame)
-        except queue.Full:
-            try:
-                capture_queue.get_nowait()
-            except queue.Empty:
-                pass
+def _run_camera_benchmark(frames: int, resolution: Tuple[int, int]) -> None:
+    if sys.platform == "win32":
+        sp = os.path.join(sys.prefix, "Lib", "site-packages")
+        torch_lib = os.path.join(sp, "torch", "lib")
+        if os.path.isdir(torch_lib):
+            os.environ["PATH"] = torch_lib + os.pathsep + os.environ["PATH"]
+
+    import insightface
+    from insightface.app import FaceAnalysis
+    from insightface.app.common import Face as _Face
+
+    from modules.processors.frame.face_swapper import _fast_paste_back
+
+    platform_info.print_banner()
+    if platform_info.HAS_CUDA_PROVIDER:
+        providers = ["CUDAExecutionProvider", "CPUExecutionProvider"]
+    elif platform_info.HAS_COREML_PROVIDER:
+        providers = ["CoreMLExecutionProvider", "CPUExecutionProvider"]
+    else:
+        providers = ["CPUExecutionProvider"]
+
+    fa = FaceAnalysis(
+        name="buffalo_l",
+        providers=providers,
+        allowed_modules=["detection", "recognition", "landmark_2d_106"],
+    )
+    fa.prepare(ctx_id=0, det_size=(640, 640))
+    swap_model = insightface.model_zoo.get_model("models/inswapper_128.onnx", providers=providers)
+    face_size = swap_model.input_size[0]
+    aimg_dummy = np.empty((face_size, face_size, 3), dtype=np.uint8)
+
+    cap = cv2.VideoCapture(0, cv2.CAP_DSHOW) if sys.platform == "win32" else cv2.VideoCapture(0)
+    cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, resolution[0])
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, resolution[1])
+    cap.set(cv2.CAP_PROP_FPS, 60)
+    time.sleep(0.5)
+
+    for _ in range(15):
+        cap.read()
+    _ret, src_frame = cap.read()
+    faces = fa.get(src_frame)
+    if not faces:
+        print("ERROR: No face detected in warmup frame")
+        cap.release()
+        sys.exit(1)
+    source_face = faces[0]
+
+    capture_queue: queue.Queue = queue.Queue(maxsize=2)
+    stop_event = threading.Event()
+
+    def _capture() -> None:
+        while not stop_event.is_set():
+            ok, frame = cap.read()
+            if not ok:
+                break
             try:
                 capture_queue.put_nowait(frame)
             except queue.Full:
-                pass
+                try:
+                    capture_queue.get_nowait()
+                except queue.Empty:
+                    pass
+                try:
+                    capture_queue.put_nowait(frame)
+                except queue.Full:
+                    pass
 
-cap_t = threading.Thread(target=capture_thread, daemon=True)
-cap_t.start()
+    threading.Thread(target=_capture, daemon=True).start()
+    cached_face = None
+    det_count = 0
+    total_ms = []
+    for _ in range(frames):
+        tt = time.perf_counter()
+        try:
+            frame = capture_queue.get(timeout=0.1)
+        except queue.Empty:
+            continue
+        det_count += 1
+        if det_count % 3 == 0:
+            bboxes, kpss = fa.det_model.detect(frame, max_num=0, metric="default")
+            if bboxes.shape[0] > 0:
+                idx = int(bboxes[:, 0].argmin())
+                cached_face = _Face(bbox=bboxes[idx, :4], kps=kpss[idx], det_score=bboxes[idx, 4])
+        if cached_face is not None:
+            bgr_fake, M = swap_model.get(frame, cached_face, source_face, paste_back=False)
+            _fast_paste_back(frame, bgr_fake, aimg_dummy, M)
+        total_ms.append((time.perf_counter() - tt) * 1000.0)
 
-# --- Warmup processing ---
-print("Warming up pipeline...")
-for _ in range(20):
-    try:
-        frame = capture_queue.get(timeout=0.1)
-    except queue.Empty:
-        continue
-    f = frame.copy()
-    det_faces = fa.get(f)
-    if det_faces:
-        tgt = min(det_faces, key=lambda x: x.bbox[0])
-        bgr_fake, M = swap_model.get(f, tgt, source_face, paste_back=False)
-        _fast_paste_back(f, bgr_fake, aimg_dummy, M)
+    stop_event.set()
+    cap.release()
+    if total_ms:
+        avg = sum(total_ms) / len(total_ms)
+        print(f"Camera benchmark ({len(total_ms)} frames): avg={avg:.1f}ms ({1000 / avg:.1f} FPS)")
 
-# --- Benchmark ---
-N = 200
-print(f"\nBenchmarking {N} frames...")
 
-t_queue, t_det, t_onnx, t_paste, t_copy, t_cvt, t_total = [], [], [], [], [], [], []
-det_count = 0
-cached_face = None
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Deep-Live-Cam pipeline benchmark")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--synthetic", action="store_true", help="Run deterministic synthetic benchmark")
+    mode.add_argument("--camera", action="store_true", help="Run live webcam benchmark")
+    parser.add_argument("--frames", type=int, default=60, help="Number of frames to benchmark")
+    parser.add_argument("--resolution", type=_parse_resolution, default=(1280, 720), help="WIDTHxHEIGHT")
+    parser.add_argument("--no-grading", action="store_true", help="Disable color grading stage")
+    parser.add_argument("--no-hud", action="store_true", help="Disable telemetry HUD stage")
+    parser.add_argument("--json-out", default=None, help="Optional JSON report output path")
+    parser.add_argument("--md-out", default=None, help="Optional Markdown report output path")
+    args = parser.parse_args()
 
-for i in range(N):
-    tt = time.perf_counter()
-
-    t0 = time.perf_counter()
-    try:
-        frame = capture_queue.get(timeout=0.1)
-    except queue.Empty:
-        continue
-    t_queue.append((time.perf_counter() - t0) * 1000)
-
-    # Detection every 3rd frame — det-only (no landmark/recognition)
-    det_count += 1
-    if det_count % 3 == 0:
-        t0 = time.perf_counter()
-        from insightface.app.common import Face as _Face
-        bboxes, kpss = fa.det_model.detect(frame, max_num=0, metric='default')
-        if bboxes.shape[0] > 0:
-            idx = int(bboxes[:, 0].argmin())
-            cached_face = _Face(bbox=bboxes[idx, :4], kps=kpss[idx], det_score=bboxes[idx, 4])
-        t_det.append((time.perf_counter() - t0) * 1000)
-
-    if cached_face is not None:
-        # No frame.copy() — _fast_paste_back writes in-place, we own the frame
-        t0 = time.perf_counter()
-        bgr_fake, M = swap_model.get(frame, cached_face, source_face, paste_back=False)
-        t_onnx.append((time.perf_counter() - t0) * 1000)
-
-        t0 = time.perf_counter()
-        result = _fast_paste_back(frame, bgr_fake, aimg_dummy, M)
-        t_paste.append((time.perf_counter() - t0) * 1000)
-
-        # Display prep — resize then flip (no cvtColor needed)
-        t0 = time.perf_counter()
-        small = cv2.resize(result, (640, 360))
-        _ = small[:, :, ::-1]  # BGR→RGB zero-copy
-        t_cvt.append((time.perf_counter() - t0) * 1000)
-
-    t_total.append((time.perf_counter() - tt) * 1000)
-
-stop_event.set()
-cap.release()
-
-# --- Results ---
-def s(name, arr):
-    if not arr:
+    if args.camera:
+        _run_camera_benchmark(args.frames, args.resolution)
         return
-    avg = sum(arr) / len(arr)
-    print(f"  {name:25s}: avg={avg:6.1f}ms  min={min(arr):5.1f}ms  max={max(arr):6.1f}ms  n={len(arr)}")
 
-print(f"\n{'='*55}")
-print(f"  1080p Pipeline Benchmark ({len(t_total)} frames)")
-print(f"{'='*55}")
-s("queue.get (wait for cam)", t_queue)
-s("detection (fa.get)", t_det)
-s("frame.copy()", t_copy)
-s("ONNX swap", t_onnx)
-s("_fast_paste_back", t_paste)
-s("cvtColor BGR->RGB", t_cvt)
-s("TOTAL per frame", t_total)
+    report = run_synthetic_benchmark(
+        width=args.resolution[0],
+        height=args.resolution[1],
+        frames=args.frames,
+        enable_grading=not args.no_grading,
+        enable_hud=not args.no_hud,
+    )
+    print(format_markdown_report(report))
+    if args.json_out:
+        save_benchmark_json(report, args.json_out)
+    if args.md_out:
+        save_benchmark_markdown(report, args.md_out)
 
-avg_total = sum(t_total) / len(t_total)
-avg_queue = sum(t_queue) / len(t_queue)
-print(f"\n  Effective FPS:          {1000/avg_total:.1f}")
-print(f"  FPS (excl. cam wait):   {1000/(avg_total - avg_queue):.1f}")
-print(f"{'='*55}")
+
+if __name__ == "__main__":
+    main()

@@ -88,6 +88,7 @@ SUPPORTS_FP16_TENSOR_CORES: bool = supports_fp16_tensor_cores(
     CUDA_COMPUTE_CAPABILITY, CUDA_DEVICE_NAME
 )
 ONNX_PROVIDERS: List[str] = _detect_onnx_providers()
+HAS_TENSORRT_PROVIDER: bool = "TensorrtExecutionProvider" in ONNX_PROVIDERS
 HAS_CUDA_PROVIDER: bool = "CUDAExecutionProvider" in ONNX_PROVIDERS
 HAS_COREML_PROVIDER: bool = "CoreMLExecutionProvider" in ONNX_PROVIDERS
 HAS_DML_PROVIDER: bool = "DmlExecutionProvider" in ONNX_PROVIDERS
@@ -119,6 +120,8 @@ def camera_backends() -> List[Tuple[int, int]]:
 
 
 def accelerator_label() -> str:
+    if HAS_TENSORRT_PROVIDER:
+        return "TensorRT / CUDA (NVIDIA)"
     if HAS_CUDA_PROVIDER:
         return "CUDA (NVIDIA)"
     if IS_APPLE_SILICON and HAS_COREML_PROVIDER:

@@ -26,6 +26,8 @@ faceswap/
 .vscode/
 switch_states.json
 /models
+models/.trt_cache/
+.trt_cache/
 install.bat
 /.claude
 *.bat

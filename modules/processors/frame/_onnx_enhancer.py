@@ -57,6 +57,15 @@ def build_provider_config(providers=None):
             config.append(OPENVINO_PROVIDER_CONFIG)
         else:
             config.append(p)
+    if getattr(modules.globals, "tensorrt_enabled", False) or any(
+        (p[0] if isinstance(p, tuple) else p) == "TensorrtExecutionProvider" for p in config
+    ):
+        from modules.tensorrt_provider import build_providers_with_tensorrt
+
+        config = build_providers_with_tensorrt(
+            config,
+            enable_tensorrt=bool(getattr(modules.globals, "tensorrt_enabled", False)),
+        )
     return config
 
 

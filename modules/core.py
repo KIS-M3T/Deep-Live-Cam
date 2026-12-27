@@ -64,6 +64,7 @@ def parse_args() -> None:
     program.add_argument('--max-memory', help='maximum amount of RAM in GB', dest='max_memory', type=int, default=suggest_max_memory())
     program.add_argument('--execution-provider', help='execution provider', dest='execution_provider', default=[suggest_default_execution_provider()], choices=suggest_execution_providers(), nargs='+')
     program.add_argument('--execution-threads', help='number of execution threads', dest='execution_threads', type=int, default=None)
+    program.add_argument('--tensorrt', help='enable TensorRT execution provider with persistent cache when available', dest='tensorrt', action='store_true', default=False)
     program.add_argument('--det-size', help='face detection input size (160, 320, or 640)', dest='det_size', type=int, default=modules.globals.DEFAULT_DET_SIZE, choices=[160, 320, 640])
     program.add_argument('--preset', help='apply a named performance/quality preset', dest='preset', default=None, choices=['low_latency', 'balanced', 'quality', 'cinema_offline'])
     program.add_argument('--virtual-camera', help='stream live preview output to a virtual camera', dest='virtual_camera', action='store_true', default=False)
@@ -99,6 +100,7 @@ def parse_args() -> None:
     modules.globals.max_memory = args.max_memory
     modules.globals.execution_providers = decode_execution_providers(args.execution_provider)
     modules.globals.execution_threads = args.execution_threads
+    modules.globals.tensorrt_enabled = args.tensorrt
     modules.globals.det_size = args.det_size
     modules.globals.lang = args.lang
     modules.globals.swapper_model = args.swapper_model
@@ -188,6 +190,8 @@ def suggest_execution_threads() -> int:
         return 1
     if 'ROCMExecutionProvider' in modules.globals.execution_providers:
         return 1
+    if 'TensorrtExecutionProvider' in modules.globals.execution_providers:
+        return 2
     if 'CUDAExecutionProvider' in modules.globals.execution_providers:
         return 2
     if 'OpenVINOExecutionProvider' in modules.globals.execution_providers:

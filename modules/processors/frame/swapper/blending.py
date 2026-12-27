@@ -268,21 +268,11 @@ def fast_paste_back(
         _fade_forehead(alpha_crop, y1p, forehead)
 
     target_crop = target_img[y1p:y2p, x1p:x2p]
+    from modules.gpu_compositor import composite_crop
 
-    if use_torch_cuda:
-        import torch
-
-        mask_t = torch.from_numpy(alpha_crop).cuda().float().mul_(1.0 / 255.0).unsqueeze(2)
-        fake_t = torch.from_numpy(bgr_fake_crop).float().cuda()
-        tgt_t = torch.from_numpy(target_crop).float().cuda()
-        blended = (mask_t * fake_t + (1.0 - mask_t) * tgt_t).to(torch.uint8).cpu().numpy()
-        target_img[y1p:y2p, x1p:x2p] = blended
-    else:
-        alpha_3c = cv2.merge([alpha_crop, alpha_crop, alpha_crop])
-        inv_alpha = 255 - alpha_3c
-        a_fake = cv2.multiply(bgr_fake_crop, alpha_3c, scale=1.0 / 255.0)
-        a_tgt = cv2.multiply(target_crop, inv_alpha, scale=1.0 / 255.0)
-        target_img[y1p:y2p, x1p:x2p] = cv2.add(a_fake, a_tgt)
+    target_img[y1p:y2p, x1p:x2p] = composite_crop(
+        target_crop, bgr_fake_crop, alpha_crop, use_cuda=use_torch_cuda
+    )
 
     return target_img
 

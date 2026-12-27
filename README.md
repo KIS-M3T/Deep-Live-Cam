@@ -32,6 +32,28 @@ Users are expected to use this software responsibly and legally. If using a real
 
 ## Pre-built Deep-Live-Cam 2.9 Ultimate!
 
+## KIS-M3T Fork Enhancements
+
+This fork builds a modular, production-ready engineering layer on top of upstream Deep-Live-Cam 2.2 (see [ROADMAP.md](ROADMAP.md), [ARCHITECTURE.md](ARCHITECTURE.md), and [CHANGELOG.md](CHANGELOG.md)):
+
+- **Modular Architecture & Quality Gates**: Typed thread-safe `ConfigStore`, structured logging, decomposed `swapper/` and `ui_components/` packages, GitHub Actions `pytest` matrix (Python 3.10–3.12), `ruff`, `mypy`, and SHA-256 model integrity verification.
+- **Pro Live Features**: Optional native virtual camera (`pyvirtualcam`), named presets (`low_latency`, `balanced`, `quality`, `cinema_offline`), real-time color grading + LAB lighting match (with silent `CV_64F` bug fixed), rolling Telemetry HUD, and headless JSON batch runner.
+- **Next-Gen AI Quality**: Pluggable multi-model swapper registry (`inswapper_128`, `inswapper_128_fp16`, `hyperswap_256`, `simswap_512`), ONNX occlusion/face parsing (XSeg / 19-class BiSeNet), CodeFormer 512×512 + shared enhancer blend slider, and lightweight ONNX-first NSFW filtering.
+- **Performance**: Accurate FP16 Tensor Core gating (excludes GTX 16xx / Pascal), optional `TensorrtExecutionProvider` with persistent cache (`--tensorrt`), macOS VideoToolbox encoding, fused GPU/CPU crop compositor, and deterministic synthetic benchmarks.
+
+```bash
+# Run with a live preset, TensorRT cache, virtual camera, and HUD
+python run.py --preset balanced --tensorrt --virtual-camera --telemetry-hud
+
+# Headless batch job runner
+python run.py --batch-manifest jobs.json --batch-report report.json
+
+# Deterministic synthetic benchmark (no webcam or model weights needed)
+python benchmark_pipeline.py --synthetic --frames 60 --resolution 1280x720 --md-out bench.md
+```
+
+---
+
 <p align="center">
   <a href="https://deeplivecam.net/index.php/quickstart">
     <img src="https://github.com/user-attachments/assets/fa2cdf79-c933-4b93-844a-b087192261ed" width="100%" alt="Lite / Ultimate Download Banner">

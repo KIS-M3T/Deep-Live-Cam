@@ -75,6 +75,7 @@ color_match_strength: float = 0.0
 max_memory: int | None = None  # Memory limit in GB
 execution_providers: List[str] = []  # e.g., ['CUDAExecutionProvider', 'CPUExecutionProvider']
 execution_threads: int | None = None  # Number of threads for CPU execution
+tensorrt_enabled: bool = False  # Enable TensorRT EP with persistent cache when available
 headless: bool | None = None  # Run without UI?
 log_level: str = "error"  # Logging level (e.g., 'debug', 'info', 'warning', 'error')
 lang: str = "en"

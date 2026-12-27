@@ -97,6 +97,7 @@ class AppConfig:
     max_memory: Optional[int] = None
     execution_providers: List[str] = field(default_factory=list)
     execution_threads: Optional[int] = None
+    tensorrt_enabled: bool = False
     headless: Optional[bool] = None
     log_level: str = "error"
     lang: str = "en"
@@ -175,6 +176,7 @@ class AppConfig:
             "occlusion_mask_blur": self.occlusion_mask_blur,
             "enhancer_blend": self.enhancer_blend,
             "codeformer_fidelity": self.codeformer_fidelity,
+            "tensorrt_enabled": self.tensorrt_enabled,
         }
 
     def apply_persisted_dict(self, state: Dict[str, Any]) -> None:
@@ -233,6 +235,7 @@ class AppConfig:
         self.occlusion_mask_blur = int(blur) if _is_number(blur) and int(blur) >= 1 else 11
         self.enhancer_blend = _clamp_unit(state.get("enhancer_blend", 1.0), 1.0)
         self.codeformer_fidelity = _clamp_unit(state.get("codeformer_fidelity", 0.5), 0.5)
+        self.tensorrt_enabled = bool(state.get("tensorrt_enabled", False))
 
 
 _CONFIG_FIELD_NAMES: Tuple[str, ...] = tuple(f.name for f in fields(AppConfig))

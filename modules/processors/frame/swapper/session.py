@@ -150,6 +150,16 @@ def build_swapper_providers(
             providers_config.append(openvino_config)
         else:
             providers_config.append(p)
+    if getattr(modules.globals, "tensorrt_enabled", False) or any(
+        (p[0] if isinstance(p, tuple) else p) == "TensorrtExecutionProvider"
+        for p in providers_config
+    ):
+        from modules.tensorrt_provider import build_providers_with_tensorrt
+
+        providers_config = build_providers_with_tensorrt(
+            providers_config,
+            enable_tensorrt=bool(getattr(modules.globals, "tensorrt_enabled", False)),
+        )
     return providers_config
 
 
