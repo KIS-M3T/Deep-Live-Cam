@@ -37,21 +37,25 @@ This roadmap tracks the evolution of the **KIS-M3T/Deep-Live-Cam** fork from the
 ## Milestone 2 — Modular Architecture Refactoring
 **Goal:** Replace global mutable state and monolith modules with typed, testable, cleanly separated components.
 
-- [ ] **Typed thread-safe configuration (`modules/config.py`)**: Introduce `AppConfig` and `RuntimeState` dataclasses with lock-protected updates; keep `modules/globals.py` as a backwards-compatible proxy while migrating callers.
-- [ ] **Decompose `face_swapper.py` (~1,830 lines)** into `modules/processors/frame/swapper/`:
+- [x] **Typed thread-safe configuration (`modules/config.py`)**: Introduce `AppConfig` and lock-protected `ConfigStore` backed directly by `modules/globals.py` so legacy callers and tests stay synchronized.
+- [x] **Decompose `face_swapper.py` (~1,834 lines)** into `modules/processors/frame/swapper/`:
   - `session.py` — ONNX/CUDA graph session lifecycle & provider config
-  - `blending.py` — alpha masks, forehead fade, mouth mask, Poisson blend, color transfer
+  - `blending.py` — alpha masks, forehead fade, Poisson blend, fast paste-back
+  - `masking.py` — mouth mask, landmark face mask, LAB color transfer
   - `async_worker.py` — `AsyncLiveSwapper` single-slot background worker
   - `pipeline.py` — high-level frame/image/video orchestration
-  - Keep `modules/processors/frame/face_swapper.py` as a slim compatibility facade.
-- [ ] **Decompose `ui.py` (~1,830 lines)** into `modules/ui_components/`:
-  - `theme.py` — stylesheets, palette, reusable controls (`_Switch`, `_Slider`, `_ComboBox`)
-  - `media_widgets.py` — drag-and-drop media previews, thumbnail rendering
-  - `mapper_dialog.py` — source × target multi-face mapping UI
+  - Keep `modules/processors/frame/face_swapper.py` as a slim compatibility facade (~220 lines).
+- [x] **Decompose `ui.py` (~1,831 lines)** into `modules/ui_components/`:
+  - `theme.py` — stylesheets, palette, layout constants
+  - `persistence.py` — JSON switch-state persistence backed by `ConfigStore`
+  - `widgets.py` — reusable controls (`_Switch`, `_Slider`, `_ComboBox`, media panels) and thumbnail helpers
+  - `panels.py` — `MainWindow` card builders and status bar
+  - `preview_window.py` — still-image and video scrubber preview window
+  - `mapper_dialogs.py` — source × target multi-face mapping UI
   - `live_preview.py` — capture/processing/display workers and `WebcamPreviewWindow`
-  - `main_window.py` — main layout and signal wiring
-- [ ] **Strict typing rollout**: Expand `mypy` coverage incrementally over new/refactored modules with zero errors.
-- [ ] **Structured logging**: Replace ad-hoc `print()` calls with Python `logging` configured via `--log-level`.
+  - `main_window.py` — main window actions and signal wiring
+- [x] **Strict typing rollout**: Expand `mypy` coverage with zero errors across newly created/typed modules (`config.py`, `logging_config.py`, `platform_info.py`, `_gpen_base.py`, `_face_blend.py`, `modules/__init__.py`, `ui_components/theme.py`, `ui_components/persistence.py`).
+- [x] **Structured logging**: Add `modules/logging_config.py` configured via `--log-level` and wire it into `core.py` and the refactored swapper modules.
 
 **Acceptance Criteria:** No single module exceeds ~450 lines; all existing and new tests pass; UI and CLI behavior remain backwards-compatible.
 
