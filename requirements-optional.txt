@@ -1,0 +1,4 @@
+# Optional integrations (install only if you need them).
+# Virtual camera output (requires OBS Virtual Camera on Windows/macOS,
+# Unity Capture on Windows, or v4l2loopback on Linux).
+pyvirtualcam>=0.12.0

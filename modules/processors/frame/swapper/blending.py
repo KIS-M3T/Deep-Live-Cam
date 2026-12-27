@@ -335,6 +335,12 @@ def paste_swapped_face(
             swapped_frame, original_frame, target_face, M, bgr_fake, forehead
         )
 
+    match_strength = float(getattr(modules.globals, "color_match_strength", 0.0))
+    if match_strength > 0.0:
+        from modules.processors.frame.color_grading import blend_lab_color_match
+
+        swapped_frame = blend_lab_color_match(swapped_frame, original_frame, match_strength)
+
     if opacity >= 1.0:
         return swapped_frame.astype(np.uint8)
 

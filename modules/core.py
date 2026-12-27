@@ -61,6 +61,11 @@ def parse_args() -> None:
     program.add_argument('--execution-provider', help='execution provider', dest='execution_provider', default=[suggest_default_execution_provider()], choices=suggest_execution_providers(), nargs='+')
     program.add_argument('--execution-threads', help='number of execution threads', dest='execution_threads', type=int, default=None)
     program.add_argument('--det-size', help='face detection input size (160, 320, or 640)', dest='det_size', type=int, default=modules.globals.DEFAULT_DET_SIZE, choices=[160, 320, 640])
+    program.add_argument('--preset', help='apply a named performance/quality preset', dest='preset', default=None, choices=['low_latency', 'balanced', 'quality', 'cinema_offline'])
+    program.add_argument('--virtual-camera', help='stream live preview output to a virtual camera', dest='virtual_camera', action='store_true', default=False)
+    program.add_argument('--telemetry-hud', help='overlay real-time stage timings and memory HUD in Live', dest='telemetry_hud', action='store_true', default=False)
+    program.add_argument('--batch-manifest', help='path to JSON manifest for headless batch execution', dest='batch_manifest', default=None)
+    program.add_argument('--batch-report', help='optional JSON output path for batch execution report', dest='batch_report', default=None)
     program.add_argument('-v', '--version', action='version', version=f'{modules.metadata.name} {modules.metadata.version}')
 
     # register deprecated args
@@ -92,6 +97,17 @@ def parse_args() -> None:
     modules.globals.execution_threads = args.execution_threads
     modules.globals.det_size = args.det_size
     modules.globals.lang = args.lang
+    modules.globals.virtual_camera = args.virtual_camera
+    modules.globals.show_telemetry_hud = args.telemetry_hud
+    modules.globals._batch_manifest = args.batch_manifest
+    modules.globals._batch_report = args.batch_report
+    if args.preset:
+        from modules.presets import apply_preset
+
+        apply_preset(args.preset)
+        modules.globals.headless = modules.globals.headless or bool(args.batch_manifest)
+    elif args.batch_manifest:
+        modules.globals.headless = True
 
     # The argparse default (None) avoids evaluating suggest_execution_threads()
     # before providers are decoded, and deprecated-arg overrides above may
@@ -354,6 +370,18 @@ def run() -> None:
     #from modules.face_analyser import get_face_analyser
     #get_face_analyser()
     limit_resources()
+    batch_manifest = getattr(modules.globals, '_batch_manifest', None)
+    if batch_manifest:
+        from modules.batch_runner import load_manifest, run_batch, write_batch_report
+
+        jobs = load_manifest(batch_manifest)
+        results = run_batch(jobs, execute_fn=start)
+        batch_report = getattr(modules.globals, '_batch_report', None)
+        if batch_report:
+            write_batch_report(results, batch_report)
+        succeeded = sum(1 for r in results if r.success)
+        update_status(f'Batch finished: {succeeded}/{len(results)} succeeded.')
+        return
     if modules.globals.headless:
         start()
     else:

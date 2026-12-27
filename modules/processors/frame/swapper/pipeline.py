@@ -67,8 +67,12 @@ def apply_post_processing(
     facade = _facade()
     sharpness_value = getattr(modules.globals, "sharpness", 0.0)
     enable_interpolation = getattr(modules.globals, "enable_interpolation", False)
+    from modules.processors.frame.color_grading import ColorGradingParams, apply_color_grading
 
-    if sharpness_value <= 0.0 and not enable_interpolation:
+    grading_params = ColorGradingParams.from_globals()
+    has_grading = not grading_params.is_identity()
+
+    if sharpness_value <= 0.0 and not enable_interpolation and not has_grading:
         facade.PREVIOUS_FRAME_RESULT = None
         return current_frame
 
@@ -96,6 +100,11 @@ def apply_post_processing(
                 )
             except cv2.error:
                 pass
+
+    if has_grading:
+        processed_frame = apply_color_grading(
+            processed_frame, grading_params, roi_bboxes=swapped_face_bboxes or None
+        )
 
     interpolation_weight = getattr(modules.globals, "interpolation_weight", 0.2)
     final_frame = processed_frame

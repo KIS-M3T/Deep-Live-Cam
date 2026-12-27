@@ -14,9 +14,11 @@ import modules.globals
 from modules.face_analyser import ensure_landmarks, masking_needs_landmarks
 from modules.gpu_processing import gpu_flip
 from modules.live_face_tracker import LiveFaceTracker
+from modules.telemetry import PipelineTelemetry, draw_telemetry_hud
 from modules.ui_components.theme import PREVIEW_DEFAULT_HEIGHT, PREVIEW_DEFAULT_WIDTH
 from modules.ui_components.widgets import bgr_to_qpixmap, fit_image_to_size
 from modules.video_capture import CameraIndex
+from modules.virtual_camera import VirtualCameraOutput
 
 
 def _ui():
@@ -80,6 +82,9 @@ class _ProcessingWorker(QThread):
         cached_many_faces = None
         det_interval = max(1, round(self._fps * 0.08))
         tracker = LiveFaceTracker()
+        telemetry = PipelineTelemetry()
+        virtual_cam = None
+        vcam_failed = False
         mirrored = modules.globals.live_mirror
 
         while not self._stop.is_set():
@@ -88,6 +93,10 @@ class _ProcessingWorker(QThread):
             except queue.Empty:
                 continue
 
+            frame_t0 = time.perf_counter()
+            detect_ms = 0.0
+            swap_ms = 0.0
+            enhance_ms = 0.0
             temp_frame = frame
             if mirrored != modules.globals.live_mirror:
                 mirrored = modules.globals.live_mirror
@@ -123,6 +132,7 @@ class _ProcessingWorker(QThread):
 
                 det_count += 1
                 refresh = det_count % det_interval == 0
+                det_t0 = time.perf_counter()
                 if modules.globals.many_faces:
                     tracker.reset()
                     cached_target_face = None
@@ -133,6 +143,7 @@ class _ProcessingWorker(QThread):
                     cached_target_face = tracker.update(
                         temp_frame, ui_mod.detect_one_face_fast, refresh
                     )
+                detect_ms = (time.perf_counter() - det_t0) * 1000.0
 
                 cached_faces = None
                 if cached_many_faces:
@@ -146,20 +157,27 @@ class _ProcessingWorker(QThread):
                 for fp in frame_processors:
                     if fp.NAME == "DLC.FACE-ENHANCER":
                         if modules.globals.fp_ui["face_enhancer"]:
+                            enh_t0 = time.perf_counter()
                             temp_frame = fp.process_frame(
                                 None, temp_frame, detected_faces=cached_faces
                             )
+                            enhance_ms += (time.perf_counter() - enh_t0) * 1000.0
                     elif fp.NAME == "DLC.FACE-ENHANCER-GPEN256":
                         if modules.globals.fp_ui.get("face_enhancer_gpen256", False):
+                            enh_t0 = time.perf_counter()
                             temp_frame = fp.process_frame(
                                 None, temp_frame, detected_faces=cached_faces
                             )
+                            enhance_ms += (time.perf_counter() - enh_t0) * 1000.0
                     elif fp.NAME == "DLC.FACE-ENHANCER-GPEN512":
                         if modules.globals.fp_ui.get("face_enhancer_gpen512", False):
+                            enh_t0 = time.perf_counter()
                             temp_frame = fp.process_frame(
                                 None, temp_frame, detected_faces=cached_faces
                             )
+                            enhance_ms += (time.perf_counter() - enh_t0) * 1000.0
                     elif fp.NAME == "DLC.FACE-SWAPPER":
+                        sw_t0 = time.perf_counter()
                         swapped_bboxes = []
                         if modules.globals.many_faces and cached_many_faces:
                             result = temp_frame.copy()
@@ -185,6 +203,7 @@ class _ProcessingWorker(QThread):
                             ):
                                 swapped_bboxes.append(cached_target_face.bbox.astype(int))
                         temp_frame = fp.apply_post_processing(temp_frame, swapped_bboxes)
+                        swap_ms += (time.perf_counter() - sw_t0) * 1000.0
                     else:
                         temp_frame = fp.process_frame(source_image, temp_frame)
 
@@ -218,6 +237,32 @@ class _ProcessingWorker(QThread):
                     else:
                         temp_frame = fp.process_frame_v2(temp_frame)
 
+            # Stream clean processed frame to virtual camera BEFORE HUD overlays.
+            want_vcam = bool(getattr(modules.globals, "virtual_camera", False))
+            if want_vcam and virtual_cam is None and not vcam_failed:
+                fh, fw = temp_frame.shape[:2]
+                vcam = VirtualCameraOutput(
+                    fw,
+                    fh,
+                    fps=max(1.0, self._fps),
+                    backend=getattr(modules.globals, "virtual_camera_backend", None),
+                    device=getattr(modules.globals, "virtual_camera_device", None),
+                )
+                if vcam.start():
+                    virtual_cam = vcam
+                    ui_mod.update_status(f"Virtual camera active: {vcam.device_name or 'default'}")
+                else:
+                    vcam_failed = True
+                    ui_mod.update_status(vcam.last_error or "Virtual camera unavailable")
+            elif not want_vcam:
+                vcam_failed = False
+                if virtual_cam is not None:
+                    virtual_cam.close()
+                    virtual_cam = None
+            if virtual_cam is not None:
+                virtual_cam.send(temp_frame)
+
+            total_ms = (time.perf_counter() - frame_t0) * 1000.0
             current_time = time.time()
             frame_count += 1
             if current_time - prev_time >= fps_update_interval:
@@ -225,7 +270,19 @@ class _ProcessingWorker(QThread):
                 frame_count = 0
                 prev_time = current_time
 
-            if modules.globals.show_fps:
+            if getattr(modules.globals, "show_telemetry_hud", False):
+                fh, fw = temp_frame.shape[:2]
+                snap = telemetry.record_frame(
+                    detect_ms=detect_ms,
+                    swap_ms=swap_ms,
+                    enhance_ms=enhance_ms,
+                    total_ms=total_ms,
+                    width=fw,
+                    height=fh,
+                    virtual_cam_active=virtual_cam is not None,
+                )
+                temp_frame = draw_telemetry_hud(temp_frame, snap)
+            elif modules.globals.show_fps:
                 cv2.putText(
                     temp_frame,
                     f"FPS: {fps:.1f}",
@@ -248,6 +305,8 @@ class _ProcessingWorker(QThread):
                 except queue.Full:
                     pass
 
+        if virtual_cam is not None:
+            virtual_cam.close()
         if async_swapper is not None:
             async_swapper.close()
 

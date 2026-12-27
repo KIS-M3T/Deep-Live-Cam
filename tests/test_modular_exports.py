@@ -30,7 +30,13 @@ MODULAR_FILES = (
     "modules/ui_components/live_preview.py",
     "modules/ui_components/mapper_dialogs.py",
     "modules/ui_components/panels.py",
+    "modules/ui_components/grading_card.py",
     "modules/ui_components/main_window.py",
+    "modules/virtual_camera.py",
+    "modules/presets.py",
+    "modules/telemetry.py",
+    "modules/batch_runner.py",
+    "modules/processors/frame/color_grading.py",
 )
 
 

@@ -26,10 +26,14 @@ def _is_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def _clamp_unit(value: Any, fallback: float) -> float:
+def _clamp_range(value: Any, low: float, high: float, fallback: float) -> float:
     if not _is_number(value):
         return fallback
-    return max(0.0, min(1.0, float(value)))
+    return max(low, min(high, float(value)))
+
+
+def _clamp_unit(value: Any, fallback: float) -> float:
+    return _clamp_range(value, 0.0, 1.0, fallback)
 
 
 def _validate_resolution(value: Any) -> Tuple[int, int]:
@@ -75,6 +79,18 @@ class AppConfig:
     live_async_swap: bool = False
     capture_resolution: Tuple[int, int] = DEFAULT_CAPTURE_RESOLUTION
     det_size: int = DEFAULT_DET_SIZE
+    virtual_camera: bool = False
+    virtual_camera_backend: Optional[str] = None
+    virtual_camera_device: Optional[str] = None
+    show_telemetry_hud: bool = False
+
+    # Color grading & lighting match
+    color_brightness: float = 0.0
+    color_contrast: float = 1.0
+    color_gamma: float = 1.0
+    color_saturation: float = 1.0
+    color_temperature: float = 0.0
+    color_match_strength: float = 0.0
 
     # System configuration
     max_memory: Optional[int] = None
@@ -104,6 +120,12 @@ class AppConfig:
         """Clamp and normalize numeric/enum configuration fields in place."""
         self.opacity = _clamp_unit(self.opacity, 1.0)
         self.forehead_height = _clamp_unit(self.forehead_height, 1.0)
+        self.color_brightness = _clamp_range(self.color_brightness, -1.0, 1.0, 0.0)
+        self.color_contrast = _clamp_range(self.color_contrast, 0.5, 2.0, 1.0)
+        self.color_gamma = _clamp_range(self.color_gamma, 0.4, 2.5, 1.0)
+        self.color_saturation = _clamp_range(self.color_saturation, 0.0, 2.0, 1.0)
+        self.color_temperature = _clamp_range(self.color_temperature, -1.0, 1.0, 0.0)
+        self.color_match_strength = _clamp_unit(self.color_match_strength, 0.0)
         if self.det_size not in VALID_DET_SIZES:
             self.det_size = DEFAULT_DET_SIZE
         self.capture_resolution = _validate_resolution(self.capture_resolution)
@@ -131,6 +153,14 @@ class AppConfig:
             "forehead_height": self.forehead_height,
             "capture_resolution": list(self.capture_resolution),
             "det_size": self.det_size,
+            "virtual_camera": self.virtual_camera,
+            "show_telemetry_hud": self.show_telemetry_hud,
+            "color_brightness": self.color_brightness,
+            "color_contrast": self.color_contrast,
+            "color_gamma": self.color_gamma,
+            "color_saturation": self.color_saturation,
+            "color_temperature": self.color_temperature,
+            "color_match_strength": self.color_match_strength,
         }
 
     def apply_persisted_dict(self, state: Dict[str, Any]) -> None:
@@ -174,6 +204,15 @@ class AppConfig:
         det = state.get("det_size")
         if det in VALID_DET_SIZES and not isinstance(det, bool):
             self.det_size = int(det)
+
+        self.virtual_camera = bool(state.get("virtual_camera", False))
+        self.show_telemetry_hud = bool(state.get("show_telemetry_hud", False))
+        self.color_brightness = _clamp_range(state.get("color_brightness", 0.0), -1.0, 1.0, 0.0)
+        self.color_contrast = _clamp_range(state.get("color_contrast", 1.0), 0.5, 2.0, 1.0)
+        self.color_gamma = _clamp_range(state.get("color_gamma", 1.0), 0.4, 2.5, 1.0)
+        self.color_saturation = _clamp_range(state.get("color_saturation", 1.0), 0.0, 2.0, 1.0)
+        self.color_temperature = _clamp_range(state.get("color_temperature", 0.0), -1.0, 1.0, 0.0)
+        self.color_match_strength = _clamp_unit(state.get("color_match_strength", 0.0), 0.0)
 
 
 _CONFIG_FIELD_NAMES: Tuple[str, ...] = tuple(f.name for f in fields(AppConfig))

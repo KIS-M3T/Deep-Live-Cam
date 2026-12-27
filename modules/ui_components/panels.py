@@ -342,11 +342,39 @@ def build_camera_card(window: Any, ui_mod: Any) -> QGroupBox:
         "responsive when the model is slow. Single-face mode only.",
     )
     window.sw_show_fps = make_switch(ui_mod, "show_fps", "Show FPS", "Display the frame rate in Live")
+    window.sw_virtual_cam = make_switch(
+        ui_mod,
+        "virtual_camera",
+        "Virtual Cam",
+        "Stream clean live output to a virtual webcam via pyvirtualcam (OBS/Unity/v4l2loopback)",
+    )
+    window.sw_telemetry = make_switch(
+        ui_mod,
+        "show_telemetry_hud",
+        "Telemetry HUD",
+        "Overlay real-time stage timings (detect/swap/enhance), RAM/VRAM and accelerator info",
+    )
     toggles = QHBoxLayout()
     toggles.addWidget(window.sw_show_fps, 1)
     toggles.addWidget(window.sw_async_swap, 1)
     grid.addLayout(toggles, 2, 0, 1, 5)
-    grid.addWidget(window.btn_live, 3, 0, 1, 5)
+    pro_toggles = QHBoxLayout()
+    pro_toggles.addWidget(window.sw_virtual_cam, 1)
+    pro_toggles.addWidget(window.sw_telemetry, 1)
+    grid.addLayout(pro_toggles, 3, 0, 1, 5)
+
+    from modules.presets import list_presets
+
+    grid.addWidget(QLabel(_("Preset:")), 4, 0)
+    window.cb_preset = _ComboBox()
+    window.cb_preset.addItem(_("Custom"), None)
+    for preset in list_presets():
+        window.cb_preset.addItem(_(preset.label), preset.key)
+    window.cb_preset.currentIndexChanged.connect(window._on_preset_change)
+    window.cb_preset.setToolTip(_("Apply a tuned performance / quality profile"))
+    grid.addWidget(window.cb_preset, 4, 1, 1, 4)
+
+    grid.addWidget(window.btn_live, 5, 0, 1, 5)
     grid.setColumnStretch(1, 2)
     grid.setColumnStretch(3, 1)
     return card

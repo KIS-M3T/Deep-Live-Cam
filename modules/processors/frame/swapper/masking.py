@@ -310,12 +310,15 @@ def apply_color_transfer(source: np.ndarray, target: np.ndarray) -> np.ndarray:
         source_mean, source_std = cv2.meanStdDev(source_lab)
         target_mean, target_std = cv2.meanStdDev(target_lab)
 
-        source_mean = source_mean.reshape((1, 1, 3))
-        source_std = np.maximum(source_std.reshape((1, 1, 3)), 1e-6)
-        target_mean = target_mean.reshape((1, 1, 3))
-        target_std = target_std.reshape((1, 1, 3))
+        # cv2.meanStdDev returns float64; keep float32 so cvtColor(LAB2BGR) succeeds.
+        source_mean = source_mean.astype(np.float32).reshape((1, 1, 3))
+        source_std = np.maximum(source_std.astype(np.float32).reshape((1, 1, 3)), 1e-6)
+        target_mean = target_mean.astype(np.float32).reshape((1, 1, 3))
+        target_std = target_std.astype(np.float32).reshape((1, 1, 3))
 
-        result_lab = (source_lab - source_mean) * (target_std / source_std) + target_mean
+        result_lab = ((source_lab - source_mean) * (target_std / source_std) + target_mean).astype(
+            np.float32
+        )
         result_bgr_float = np.clip(cv2.cvtColor(result_lab, cv2.COLOR_LAB2BGR), 0.0, 1.0)
         return (result_bgr_float * 255.0).astype("uint8")
     except Exception:

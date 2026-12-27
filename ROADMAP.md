@@ -64,11 +64,11 @@ This roadmap tracks the evolution of the **KIS-M3T/Deep-Live-Cam** fork from the
 ## Milestone 3 — Pro Real-Time Live Features & UX
 **Goal:** Deliver studio-ready live streaming, creator controls, and automation capabilities.
 
-- [ ] **Native Virtual Camera output**: Optional `pyvirtualcam` integration (OBS Virtual Cam / DirectShow / `v4l2loopback`) directly inside `WebcamPreviewWindow` with resolution/FPS negotiation and clean teardown.
-- [ ] **Performance & quality presets**: One-click profiles persisted to config — *Low Latency 60fps*, *Balanced*, *Quality*, and *Cinema Offline*.
-- [ ] **Real-time color grading & lighting match**: Live sliders for brightness, contrast, gamma, saturation, temperature, and adaptive histogram/LAB color transfer.
-- [ ] **Telemetry HUD overlay**: Optional live overlay showing capture FPS, detection ms, swap ms, enhancer ms, render FPS, GPU memory usage, and active execution provider/precision.
-- [ ] **Headless batch CLI & JSON job runner**: Process folders of images/videos or manifest jobs non-interactively with structured progress & summary reports.
+- [x] **Native Virtual Camera output (`modules/virtual_camera.py`)**: Optional `pyvirtualcam` integration (OBS Virtual Cam / Unity Capture / `v4l2loopback`) wired into `WebcamPreviewWindow` / `_ProcessingWorker` sending clean frames before HUD overlays, with automatic resize and clean teardown. Listed in `requirements-optional.txt`.
+- [x] **Performance & quality presets (`modules/presets.py`)**: Built-in profiles (*Low Latency 60fps*, *Balanced Stream*, *High Quality Live*, *Cinema Offline*) with CLI `--preset`, UI dropdown, matching detection, and custom JSON save/load.
+- [x] **Real-time color grading & lighting match (`modules/processors/frame/color_grading.py`)**: Live sliders (`modules/ui_components/grading_card.py`) for brightness, contrast, saturation, temperature, gamma (API), and LAB color match strength, with ROI feathering and identity fast-path. Fixed silent `CV_64F` bug in upstream `apply_color_transfer()`.
+- [x] **Telemetry HUD overlay (`modules/telemetry.py`)**: Optional live overlay showing FPS, rolling stage latencies (detect/swap/enhance/total ms), accelerator/precision, cached RAM/VRAM usage, and active virtual camera badge.
+- [x] **Headless batch CLI & JSON job runner (`modules/batch_runner.py`)**: Manifest-driven (`--batch-manifest` / `--batch-report`) and directory-discovery batch runner with per-job preset/overrides, failure isolation, config restoration, and JSON summary reports.
 
 **Acceptance Criteria:** Live preview can stream directly to Zoom/Discord/OBS via virtual camera with measurable latency HUD; presets round-trip across restarts.
 

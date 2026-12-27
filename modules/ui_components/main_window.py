@@ -17,6 +17,7 @@ from modules.face_analyser import (
     get_unique_faces_from_target_video,
     reset_face_analyser,
 )
+from modules.ui_components.grading_card import build_color_grading_card
 from modules.ui_components.panels import (
     attach_status_bar,
     build_action_card,
@@ -66,6 +67,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(build_swapper_card(self, ui_mod))
         layout.addWidget(build_enhancer_card(self, ui_mod))
         layout.addWidget(build_masking_card(self, ui_mod))
+        layout.addWidget(build_color_grading_card(self, ui_mod))
         layout.addWidget(build_action_card(self, ui_mod))
         layout.addWidget(build_camera_card(self, ui_mod))
         attach_status_bar(self, ui_mod)
@@ -250,6 +252,51 @@ class MainWindow(QMainWindow):
     def _on_sharpness_change(self, value: float) -> None:
         modules.globals.sharpness = value
         _ui().update_status(f"Sharpness set to {value:.1f}")
+
+    def _on_reset_color_grading(self) -> None:
+        modules.globals.color_brightness = 0.0
+        modules.globals.color_contrast = 1.0
+        modules.globals.color_gamma = 1.0
+        modules.globals.color_saturation = 1.0
+        modules.globals.color_temperature = 0.0
+        modules.globals.color_match_strength = 0.0
+        self.s_brightness.setValue(100)
+        self.s_contrast.setValue(50)
+        self.s_saturation.setValue(100)
+        self.s_temperature.setValue(100)
+        self.s_color_match.setValue(0)
+        _ui().save_switch_states()
+        _ui().update_status("Color grading reset.")
+
+    def _on_preset_change(self, idx: int) -> None:
+        key = self.cb_preset.itemData(idx)
+        if not key:
+            return
+        from modules.presets import apply_preset
+
+        preset = apply_preset(key)
+        self.sw_poisson.setChecked(bool(modules.globals.poisson_blend))
+        self.sw_async_swap.setChecked(bool(modules.globals.live_async_swap))
+        self.sw_show_fps.setChecked(bool(modules.globals.show_fps))
+        self.s_sharpness.setValue(round(float(modules.globals.sharpness) * 10))
+        res_idx = next(
+            (i for i, (_, wh) in enumerate(self._resolution_options) if wh == tuple(modules.globals.capture_resolution)),
+            -1,
+        )
+        if res_idx >= 0:
+            self.cb_resolution.setCurrentIndex(res_idx)
+        if modules.globals.det_size in self._det_size_options:
+            self.cb_det_size.setCurrentIndex(self._det_size_options.index(modules.globals.det_size))
+        enh = "None"
+        if modules.globals.fp_ui.get("face_enhancer", False):
+            enh = "GFPGAN"
+        elif modules.globals.fp_ui.get("face_enhancer_gpen512", False):
+            enh = "GPEN-512"
+        elif modules.globals.fp_ui.get("face_enhancer_gpen256", False):
+            enh = "GPEN-256"
+        self.cb_enhancer.setCurrentText(enh)
+        _ui().save_switch_states()
+        _ui().update_status(f"Preset applied: {preset.label}")
 
     def _on_forehead_change(self, percent: int) -> None:
         modules.globals.forehead_height = (100 - percent) / 100

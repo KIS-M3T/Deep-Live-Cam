@@ -58,6 +58,18 @@ camera_input_combobox: Any | None = None  # Placeholder for UI element if needed
 webcam_preview_running: bool = False
 show_fps: bool = False
 live_async_swap: bool = False  # Run the swap model off the live loop (see AsyncLiveSwapper)
+virtual_camera: bool = False
+virtual_camera_backend: str | None = None
+virtual_camera_device: str | None = None
+show_telemetry_hud: bool = False
+
+# Real-time color grading & lighting match
+color_brightness: float = 0.0
+color_contrast: float = 1.0
+color_gamma: float = 1.0
+color_saturation: float = 1.0
+color_temperature: float = 0.0
+color_match_strength: float = 0.0
 
 # System Configuration
 max_memory: int | None = None  # Memory limit in GB
