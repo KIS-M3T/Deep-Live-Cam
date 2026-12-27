@@ -179,19 +179,39 @@ def build_swapper_card(window: Any, ui_mod: Any) -> QGroupBox:
         "Sharpen the enhanced face output",
         display=lambda n: f"{n / 10:.1f}",
     )
+    from modules.processors.frame.swapper.registry import DEFAULT_SWAPPER_REGISTRY
+
+    model_row = QHBoxLayout()
+    model_lbl = QLabel(_("Model"))
+    model_lbl.setMinimumWidth(85)
+    window.cb_swapper_model = _ComboBox()
+    window.cb_swapper_model.addItem(_("Auto (Recommended)"), "auto")
+    for spec in DEFAULT_SWAPPER_REGISTRY.list_specs():
+        window.cb_swapper_model.addItem(_(spec.label), spec.key)
+    cur_model = str(getattr(modules.globals, "swapper_model", "auto") or "auto")
+    m_idx = window.cb_swapper_model.findData(cur_model)
+    window.cb_swapper_model.setCurrentIndex(max(0, m_idx))
+    window.cb_swapper_model.currentIndexChanged.connect(window._on_swapper_model_change)
+    window.cb_swapper_model.setToolTip(
+        _("Select face swapper architecture (falls back to INSwapper 128 if missing)")
+    )
+    model_row.addWidget(model_lbl)
+    model_row.addWidget(window.cb_swapper_model, 1)
+    layout.addLayout(model_row)
     return card
 
 
 def build_enhancer_card(window: Any, ui_mod: Any) -> QGroupBox:
     _ = ui_mod._
     card = QGroupBox(_("Face Enhancer"))
-    layout = QHBoxLayout(card)
+    outer = QVBoxLayout(card)
+    layout = QHBoxLayout()
     label = QLabel(_("Model"))
     label.setMinimumWidth(85)
     layout.addWidget(label)
     window.cb_enhancer = _ComboBox()
     label.setBuddy(window.cb_enhancer)
-    window.cb_enhancer.addItems(["None", "GFPGAN", "GPEN-512", "GPEN-256"])
+    window.cb_enhancer.addItems(["None", "GFPGAN", "GPEN-512", "GPEN-256", "CodeFormer"])
     initial = "None"
     if modules.globals.fp_ui.get("face_enhancer", False):
         initial = "GFPGAN"
@@ -199,10 +219,24 @@ def build_enhancer_card(window: Any, ui_mod: Any) -> QGroupBox:
         initial = "GPEN-512"
     elif modules.globals.fp_ui.get("face_enhancer_gpen256", False):
         initial = "GPEN-256"
+    elif modules.globals.fp_ui.get("face_enhancer_codeformer", False):
+        initial = "CodeFormer"
     window.cb_enhancer.setCurrentText(initial)
     window.cb_enhancer.currentTextChanged.connect(window._on_enhancer_change)
     window.cb_enhancer.setToolTip(_("Select a face enhancement model (None = no enhancement)"))
     layout.addWidget(window.cb_enhancer, 1)
+    outer.addLayout(layout)
+    window.s_enhancer_blend = add_slider(
+        window,
+        ui_mod,
+        outer,
+        "Blend",
+        100,
+        round(float(getattr(modules.globals, "enhancer_blend", 1.0)) * 100),
+        lambda n: setattr(modules.globals, "enhancer_blend", n / 100.0),
+        "Blend strength between unenhanced and restored face",
+    )
+    window.s_enhancer_blend.sliderReleased.connect(lambda: ui_mod.save_switch_states())
     return card
 
 
@@ -233,6 +267,13 @@ def build_masking_card(window: Any, ui_mod: Any) -> QGroupBox:
         "Move right to keep more of the original hairline and forehead.",
     )
     window.s_forehead.sliderReleased.connect(lambda: ui_mod.save_switch_states())
+    window.sw_occlusion_mask = make_switch(
+        ui_mod,
+        "occlusion_mask",
+        "Occlusion Mask (XSeg / BiSeNet)",
+        "Keep hands, glasses, microphones, and hair in front of the swapped face when an ONNX parser model is installed",
+    )
+    layout.addWidget(window.sw_occlusion_mask)
     return card
 
 

@@ -228,13 +228,30 @@ class MainWindow(QMainWindow):
             "GFPGAN": "face_enhancer",
             "GPEN-512": "face_enhancer_gpen512",
             "GPEN-256": "face_enhancer_gpen256",
+            "CodeFormer": "face_enhancer_codeformer",
         }
-        for key in ("face_enhancer", "face_enhancer_gpen256", "face_enhancer_gpen512"):
+        for key in (
+            "face_enhancer",
+            "face_enhancer_gpen256",
+            "face_enhancer_gpen512",
+            "face_enhancer_codeformer",
+        ):
             ui_mod._update_tumbler(key, False)
         selected = key_map.get(choice)
         if selected:
             ui_mod._update_tumbler(selected, True)
         ui_mod.save_switch_states()
+
+    def _on_swapper_model_change(self, idx: int) -> None:
+        key = self.cb_swapper_model.itemData(idx)
+        if not key:
+            return
+        from modules.processors.frame.face_swapper import reset_face_swapper
+
+        modules.globals.swapper_model = str(key)
+        reset_face_swapper()
+        _ui().save_switch_states()
+        _ui().update_status(f"Swapper model set to {key} (reloads on next swap)")
 
     def _on_transparency_change(self, value: float) -> None:
         ui_mod = _ui()
@@ -294,6 +311,8 @@ class MainWindow(QMainWindow):
             enh = "GPEN-512"
         elif modules.globals.fp_ui.get("face_enhancer_gpen256", False):
             enh = "GPEN-256"
+        elif modules.globals.fp_ui.get("face_enhancer_codeformer", False):
+            enh = "CodeFormer"
         self.cb_enhancer.setCurrentText(enh)
         _ui().save_switch_states()
         _ui().update_status(f"Preset applied: {preset.label}")

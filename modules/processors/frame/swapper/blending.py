@@ -229,6 +229,7 @@ def fast_paste_back(
     forehead: Optional[Tuple[int, int]] = None,
     *,
     use_torch_cuda: bool = False,
+    occlusion_mask: Optional[np.ndarray] = None,
 ) -> Frame:
     """Paste ``bgr_fake`` back onto ``target_img`` using the inverse affine of ``M``."""
     h, w = target_img.shape[:2]
@@ -255,6 +256,10 @@ def fast_paste_back(
     crop_w, crop_h = x2p - x1p, y2p - y1p
 
     soft_alpha = _get_soft_alpha(face_h)
+    if occlusion_mask is not None:
+        from modules.processors.frame.occlusion import combine_alpha_with_occlusion
+
+        soft_alpha = combine_alpha_with_occlusion(soft_alpha, occlusion_mask)
     bgr_fake_crop = cv2.warpAffine(
         bgr_fake, IM_crop, (crop_w, crop_h), borderMode=cv2.BORDER_REPLICATE
     )
@@ -294,7 +299,8 @@ def paste_swapped_face(
     opacity = max(0.0, min(1.0, getattr(modules.globals, "opacity", 1.0)))
     mouth_mask_enabled = getattr(modules.globals, "mouth_mask", False)
     poisson_blend_enabled = getattr(modules.globals, "poisson_blend", False)
-    needs_original = opacity < 1.0 or mouth_mask_enabled or poisson_blend_enabled
+    occlusion_enabled = getattr(modules.globals, "occlusion_mask", False)
+    needs_original = opacity < 1.0 or mouth_mask_enabled or poisson_blend_enabled or occlusion_enabled
     original_frame = temp_frame.copy() if needs_original else temp_frame
 
     if temp_frame.dtype != np.uint8:
@@ -307,8 +313,28 @@ def paste_swapped_face(
         face_size = bgr_fake.shape[0]
         aimg_dummy = np.empty((face_size, face_size, 3), dtype=np.uint8)
         forehead = _forehead_gradient(target_face, modules.globals.forehead_height)
+        occ_mask: Optional[np.ndarray] = None
+        if occlusion_enabled:
+            from modules.processors.frame.occlusion import (
+                OcclusionMaskConfig,
+                get_occlusion_masker,
+            )
+
+            aligned_target = cv2.warpAffine(
+                original_frame, M, (face_size, face_size), borderMode=cv2.BORDER_REPLICATE
+            )
+            occ_blur = int(getattr(modules.globals, "occlusion_mask_blur", 11))
+            occ_mask = get_occlusion_masker().predict_mask(
+                aligned_target, config=OcclusionMaskConfig(blur_radius=occ_blur)
+            )
         swapped_frame = fast_paste_back(
-            temp_frame, bgr_fake, aimg_dummy, M, forehead, use_torch_cuda=use_torch_cuda
+            temp_frame,
+            bgr_fake,
+            aimg_dummy,
+            M,
+            forehead,
+            use_torch_cuda=use_torch_cuda,
+            occlusion_mask=occ_mask,
         )
     except Exception as exc:
         logger.warning("Error during face swap paste-back: %s", exc)

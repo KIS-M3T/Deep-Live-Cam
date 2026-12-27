@@ -47,8 +47,12 @@ def paste_face(
     bbox: Optional[Any] = None,
     *,
     gpen: bool = False,
+    blend: float = 1.0,
 ) -> np.ndarray[Any, Any]:
     """Blend an enhanced crop in place, preserving the background."""
+    strength = max(0.0, min(1.0, float(blend)))
+    if strength <= 1e-4:
+        return frame
     size = crop.shape[0]
     if bbox is not None and (len(bbox) < 4 or not np.isfinite(bbox[:4]).all()):
         return frame
@@ -69,6 +73,9 @@ def paste_face(
         dy = (2 * np.arange(y, bottom, dtype=np.float32) - y1 - y2) / (y2 - y1)
         fade = np.clip((1 - dx ** 2 - dy[:, None] ** 2) / 0.36, 0, 1)
         np.minimum(alpha, fade * fade * (3 - 2 * fade), out=alpha)
+
+    if strength < 1.0:
+        alpha = alpha * np.float32(strength)
 
     target = frame[y:bottom, x:right]
     restored = cv2.warpAffine(crop, local, alpha.shape[::-1], borderMode=cv2.BORDER_REPLICATE)

@@ -36,7 +36,11 @@ MODULAR_FILES = (
     "modules/presets.py",
     "modules/telemetry.py",
     "modules/batch_runner.py",
+    "modules/predicter.py",
     "modules/processors/frame/color_grading.py",
+    "modules/processors/frame/occlusion.py",
+    "modules/processors/frame/face_enhancer_codeformer.py",
+    "modules/processors/frame/swapper/registry.py",
 )
 
 

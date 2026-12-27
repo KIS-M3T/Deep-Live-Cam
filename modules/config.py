@@ -19,6 +19,7 @@ DEFAULT_FP_UI: Dict[str, bool] = {
     "face_enhancer": False,
     "face_enhancer_gpen256": False,
     "face_enhancer_gpen512": False,
+    "face_enhancer_codeformer": False,
 }
 
 
@@ -103,9 +104,14 @@ class AppConfig:
     # Face processor UI toggles & swapper/masking options
     fp_ui: Dict[str, bool] = field(default_factory=lambda: dict(DEFAULT_FP_UI))
     face_swapper_enabled: bool = True
+    swapper_model: str = "auto"
     opacity: float = 1.0
     sharpness: float = 0.0
     forehead_height: float = 1.0
+    occlusion_mask: bool = False
+    occlusion_mask_blur: int = 11
+    enhancer_blend: float = 1.0
+    codeformer_fidelity: float = 0.5
     mouth_mask: bool = False
     show_mouth_mask_box: bool = False
     mask_feather_ratio: int = 12
@@ -120,6 +126,9 @@ class AppConfig:
         """Clamp and normalize numeric/enum configuration fields in place."""
         self.opacity = _clamp_unit(self.opacity, 1.0)
         self.forehead_height = _clamp_unit(self.forehead_height, 1.0)
+        self.enhancer_blend = _clamp_unit(self.enhancer_blend, 1.0)
+        self.codeformer_fidelity = _clamp_unit(self.codeformer_fidelity, 0.5)
+        self.occlusion_mask_blur = max(1, int(self.occlusion_mask_blur))
         self.color_brightness = _clamp_range(self.color_brightness, -1.0, 1.0, 0.0)
         self.color_contrast = _clamp_range(self.color_contrast, 0.5, 2.0, 1.0)
         self.color_gamma = _clamp_range(self.color_gamma, 0.4, 2.5, 1.0)
@@ -161,6 +170,11 @@ class AppConfig:
             "color_saturation": self.color_saturation,
             "color_temperature": self.color_temperature,
             "color_match_strength": self.color_match_strength,
+            "swapper_model": self.swapper_model,
+            "occlusion_mask": self.occlusion_mask,
+            "occlusion_mask_blur": self.occlusion_mask_blur,
+            "enhancer_blend": self.enhancer_blend,
+            "codeformer_fidelity": self.codeformer_fidelity,
         }
 
     def apply_persisted_dict(self, state: Dict[str, Any]) -> None:
@@ -213,6 +227,12 @@ class AppConfig:
         self.color_saturation = _clamp_range(state.get("color_saturation", 1.0), 0.0, 2.0, 1.0)
         self.color_temperature = _clamp_range(state.get("color_temperature", 0.0), -1.0, 1.0, 0.0)
         self.color_match_strength = _clamp_unit(state.get("color_match_strength", 0.0), 0.0)
+        self.swapper_model = str(state.get("swapper_model", "auto") or "auto")
+        self.occlusion_mask = bool(state.get("occlusion_mask", False))
+        blur = state.get("occlusion_mask_blur", 11)
+        self.occlusion_mask_blur = int(blur) if _is_number(blur) and int(blur) >= 1 else 11
+        self.enhancer_blend = _clamp_unit(state.get("enhancer_blend", 1.0), 1.0)
+        self.codeformer_fidelity = _clamp_unit(state.get("codeformer_fidelity", 0.5), 0.5)
 
 
 _CONFIG_FIELD_NAMES: Tuple[str, ...] = tuple(f.name for f in fields(AppConfig))

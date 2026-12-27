@@ -111,13 +111,32 @@ def pre_start() -> bool:
     return get_face_swapper() is not None
 
 
+def reset_face_swapper() -> None:
+    """Clear the cached face swapper so the next call reloads the selected model."""
+    global FACE_SWAPPER
+    with THREAD_LOCK:
+        FACE_SWAPPER = None
+
+
 def get_face_swapper() -> Any:
     global FACE_SWAPPER
 
     with THREAD_LOCK:
         if FACE_SWAPPER is None:
+            from modules.processors.frame.swapper.registry import (
+                DEFAULT_SWAPPER_REGISTRY,
+                OnnxFaceSwapper,
+            )
+
             use_fp16 = bool(_HAS_TORCH_CUDA and SUPPORTS_FP16_TENSOR_CORES)
-            model_path = resolve_swapper_model_path(models_dir, use_fp16, ensure_available=pre_check)
+            requested_model = str(getattr(modules.globals, "swapper_model", "auto") or "auto")
+            spec, model_path = DEFAULT_SWAPPER_REGISTRY.resolve_active_spec(
+                requested_model, models_dir, use_fp16=use_fp16
+            )
+            if model_path is None:
+                model_path = resolve_swapper_model_path(
+                    models_dir, use_fp16, ensure_available=pre_check
+                )
             if model_path is None:
                 update_status(f"No inswapper model found in {models_dir}.", NAME)
                 return None
@@ -134,15 +153,20 @@ def get_face_swapper() -> Any:
                     IS_APPLE_SILICON,
                     OPENVINO_PROVIDER_CONFIG,
                 )
-                FACE_SWAPPER = insightface.model_zoo.get_model(
-                    model_path, providers=providers_config
-                )
-                if _HAS_TORCH_CUDA and any(
-                    p == "CUDAExecutionProvider"
-                    or (isinstance(p, tuple) and p[0] == "CUDAExecutionProvider")
-                    for p in providers_config
-                ):
-                    _init_cuda_graph_session(model_path, FACE_SWAPPER, scope=NAME)
+                if spec.key.startswith("inswapper_128"):
+                    FACE_SWAPPER = insightface.model_zoo.get_model(
+                        model_path, providers=providers_config
+                    )
+                    if _HAS_TORCH_CUDA and any(
+                        p == "CUDAExecutionProvider"
+                        or (isinstance(p, tuple) and p[0] == "CUDAExecutionProvider")
+                        for p in providers_config
+                    ):
+                        _init_cuda_graph_session(model_path, FACE_SWAPPER, scope=NAME)
+                else:
+                    FACE_SWAPPER = OnnxFaceSwapper.from_file(
+                        spec, model_path, providers=providers_config
+                    )
                 update_status("Face swapper model loaded successfully.", NAME)
             except Exception as exc:
                 update_status(f"Error loading face swapper model: {exc}", NAME)
@@ -247,5 +271,6 @@ __all__ = [
     "process_frames",
     "process_image",
     "process_video",
+    "reset_face_swapper",
     "swap_face",
 ]

@@ -2,3 +2,7 @@
 # Virtual camera output (requires OBS Virtual Camera on Windows/macOS,
 # Unity Capture on Windows, or v4l2loopback on Linux).
 pyvirtualcam>=0.12.0
+
+# Legacy Keras-based NSFW fallback (not needed when models/opennsfw2.onnx is present).
+opennsfw2==0.18.0
+keras>=3.0.0

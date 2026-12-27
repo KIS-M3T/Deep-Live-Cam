@@ -176,6 +176,13 @@ class _ProcessingWorker(QThread):
                                 None, temp_frame, detected_faces=cached_faces
                             )
                             enhance_ms += (time.perf_counter() - enh_t0) * 1000.0
+                    elif fp.NAME == "DLC.FACE-ENHANCER-CODEFORMER":
+                        if modules.globals.fp_ui.get("face_enhancer_codeformer", False):
+                            enh_t0 = time.perf_counter()
+                            temp_frame = fp.process_frame(
+                                None, temp_frame, detected_faces=cached_faces
+                            )
+                            enhance_ms += (time.perf_counter() - enh_t0) * 1000.0
                     elif fp.NAME == "DLC.FACE-SWAPPER":
                         sw_t0 = time.perf_counter()
                         swapped_bboxes = []
@@ -230,7 +237,11 @@ class _ProcessingWorker(QThread):
                     if fp.NAME == "DLC.FACE-ENHANCER":
                         if modules.globals.fp_ui["face_enhancer"]:
                             temp_frame = fp.process_frame_v2(temp_frame)
-                    elif fp.NAME in ("DLC.FACE-ENHANCER-GPEN256", "DLC.FACE-ENHANCER-GPEN512"):
+                    elif fp.NAME in (
+                        "DLC.FACE-ENHANCER-GPEN256",
+                        "DLC.FACE-ENHANCER-GPEN512",
+                        "DLC.FACE-ENHANCER-CODEFORMER",
+                    ):
                         fp_key = fp.NAME.split(".")[-1].lower().replace("-", "_")
                         if modules.globals.fp_ui.get(fp_key, False):
                             temp_frame = fp.process_frame_v2(temp_frame)

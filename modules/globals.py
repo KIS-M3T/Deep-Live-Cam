@@ -84,9 +84,14 @@ fp_ui: Dict[str, bool] = dict(DEFAULT_FP_UI)
 
 # Face Swapper Specific Options
 face_swapper_enabled: bool = True  # General toggle for the swapper processor
+swapper_model: str = "auto"  # Registry key: auto | inswapper_128 | inswapper_128_fp16 | hyperswap_256 | simswap_512
 opacity: float = 1.0  # Blend factor for the swapped face (0.0-1.0)
 sharpness: float = 0.0  # Sharpness enhancement for swapped face (0.0-1.0+)
 forehead_height: float = 1.0  # Fraction of forehead to swap (1 = adjustment off)
+occlusion_mask: bool = False  # Preserve foreground occlusions (hands, glasses, hair) via ONNX parser
+occlusion_mask_blur: int = 11
+enhancer_blend: float = 1.0  # Blend strength for face enhancers (0.0-1.0)
+codeformer_fidelity: float = 0.5  # CodeFormer fidelity weight w (0=restore, 1=faithful)
 
 # Mouth Mask Options
 mouth_mask: bool = False  # Enable mouth area masking/pasting

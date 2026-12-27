@@ -44,7 +44,11 @@ def parse_args() -> None:
     program.add_argument('-s', '--source', help='select an source image', dest='source_path')
     program.add_argument('-t', '--target', help='select an target image or video', dest='target_path')
     program.add_argument('-o', '--output', help='select output file or directory', dest='output_path')
-    program.add_argument('--frame-processor', help='pipeline of frame processors', dest='frame_processor', default=['face_swapper'], choices=['face_swapper', 'face_enhancer', 'face_enhancer_gpen256', 'face_enhancer_gpen512'], nargs='+')
+    program.add_argument('--frame-processor', help='pipeline of frame processors', dest='frame_processor', default=['face_swapper'], choices=['face_swapper', 'face_enhancer', 'face_enhancer_gpen256', 'face_enhancer_gpen512', 'face_enhancer_codeformer'], nargs='+')
+    program.add_argument('--swapper-model', help='face swapper model registry key', dest='swapper_model', default='auto', choices=['auto', 'inswapper_128', 'inswapper_128_fp16', 'hyperswap_256', 'simswap_512'])
+    program.add_argument('--occlusion-mask', help='preserve foreground occlusions using ONNX parser', dest='occlusion_mask', action='store_true', default=False)
+    program.add_argument('--enhancer-blend', help='face enhancer blend strength (0.0-1.0)', dest='enhancer_blend', type=float, default=1.0)
+    program.add_argument('--codeformer-fidelity', help='CodeFormer fidelity weight w (0.0-1.0)', dest='codeformer_fidelity', type=float, default=0.5)
     program.add_argument('--keep-fps', help='keep original fps', dest='keep_fps', action='store_true', default=False)
     program.add_argument('--keep-audio', help='keep original audio', dest='keep_audio', action='store_true', default=True)
     program.add_argument('--keep-frames', help='keep temporary frames', dest='keep_frames', action='store_true', default=False)
@@ -97,6 +101,10 @@ def parse_args() -> None:
     modules.globals.execution_threads = args.execution_threads
     modules.globals.det_size = args.det_size
     modules.globals.lang = args.lang
+    modules.globals.swapper_model = args.swapper_model
+    modules.globals.occlusion_mask = args.occlusion_mask
+    modules.globals.enhancer_blend = max(0.0, min(1.0, args.enhancer_blend))
+    modules.globals.codeformer_fidelity = max(0.0, min(1.0, args.codeformer_fidelity))
     modules.globals.virtual_camera = args.virtual_camera
     modules.globals.show_telemetry_hud = args.telemetry_hud
     modules.globals._batch_manifest = args.batch_manifest
@@ -116,7 +124,7 @@ def parse_args() -> None:
         modules.globals.execution_threads = suggest_execution_threads()
 
     #for ENHANCER tumblers:
-    for enhancer_key in ('face_enhancer', 'face_enhancer_gpen256', 'face_enhancer_gpen512'):
+    for enhancer_key in ('face_enhancer', 'face_enhancer_gpen256', 'face_enhancer_gpen512', 'face_enhancer_codeformer'):
         modules.globals.fp_ui[enhancer_key] = enhancer_key in args.frame_processor
 
     # translate deprecated args

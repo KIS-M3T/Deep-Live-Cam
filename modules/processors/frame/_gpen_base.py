@@ -144,7 +144,12 @@ class GpenEnhancer:
             input_name = session.get_inputs()[0].name
             enhanced = self._run_model(session, input_name, temp_frame, matrix)
             return paste_face(
-                temp_frame.copy(), enhanced, inverse, getattr(face, "bbox", None), gpen=True
+                temp_frame.copy(),
+                enhanced,
+                inverse,
+                getattr(face, "bbox", None),
+                gpen=True,
+                blend=float(getattr(modules.globals, "enhancer_blend", 1.0)),
             )
         except Exception as e:
             print(f"{self.name}: Error during face enhancement: {e}")
@@ -201,7 +206,14 @@ class GpenEnhancer:
             else:
                 enhanced = self.live_cache["enhanced_bgr"]
 
-            paste_face(output_frame, enhanced, inverse, getattr(face, "bbox", None), gpen=True)
+            paste_face(
+                output_frame,
+                enhanced,
+                inverse,
+                getattr(face, "bbox", None),
+                gpen=True,
+                blend=float(getattr(modules.globals, "enhancer_blend", 1.0)),
+            )
             if not multi_face_mode:
                 break
 

@@ -232,7 +232,13 @@ def enhance_face(temp_frame: Frame, detected_faces=None) -> Frame:
                 continue
         else:
             enhanced_bgr = _enh_live_cache['enhanced_bgr']
-        paste_face(temp_frame, enhanced_bgr, inverse, getattr(face, "bbox", None))
+        paste_face(
+            temp_frame,
+            enhanced_bgr,
+            inverse,
+            getattr(face, "bbox", None),
+            blend=float(getattr(modules.globals, "enhancer_blend", 1.0)),
+        )
         if not many_faces_mode:
             break  # single-face live mode — only process first face
 

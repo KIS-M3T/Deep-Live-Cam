@@ -77,10 +77,10 @@ This roadmap tracks the evolution of the **KIS-M3T/Deep-Live-Cam** fork from the
 ## Milestone 4 — Next-Gen AI Quality
 **Goal:** Close the visual quality gap with modern face-swap pipelines.
 
-- [ ] **Pluggable multi-model swapper registry**: Define `BaseFaceSwapper` interface supporting `inswapper_128` (FP32/FP16) plus higher-resolution architectures (e.g., HyperSwap 256, SimSwap 512) selectable in UI and CLI.
-- [ ] **ONNX face-parsing / occlusion masking**: Integrate a lightweight BiSeNet/XSeg ONNX parser before paste-back so hands, glasses, microphones, hair strands, and collars naturally remain in front of the swapped face.
-- [ ] **Enhancer quality upgrades**: Add blend-strength slider for enhancers, adaptive sharpness, and optional CodeFormer ONNX processor with fidelity control.
-- [ ] **Lightweight ONNX NSFW filter**: Replace heavy `opennsfw2` + `keras>=3` runtime stack with a compact ONNX classifier, cutting startup time, disk footprint, and VRAM usage.
+- [x] **Pluggable multi-model swapper registry (`modules/processors/frame/swapper/registry.py`)**: `BaseFaceSwapper` protocol, `OnnxFaceSwapper`, and `SwapperRegistry` supporting `inswapper_128`, `inswapper_128_fp16`, `hyperswap_256`, and `simswap_512` selectable via CLI (`--swapper-model`) and UI dropdown with safe fallback.
+- [x] **ONNX face-parsing / occlusion masking (`modules/processors/frame/occlusion.py`)**: Supports both 1-channel occluder/XSeg models and 19-class BiSeNet CelebAMask-HQ models (preserving hands, glasses, microphones, hair) wired into `fast_paste_back()` / `paste_swapped_face()`.
+- [x] **Enhancer quality upgrades (`modules/processors/frame/face_enhancer_codeformer.py`, `_face_blend.py`)**: Added `enhancer_blend` strength slider across GFPGAN, GPEN-256, GPEN-512, and CodeFormer, plus CodeFormer 512×512 ONNX processor with fidelity weight `w` (`--codeformer-fidelity`), multi-face support, and live caching.
+- [x] **Lightweight ONNX NSFW filter (`modules/predicter.py`)**: ONNX-first classifier (`models/opennsfw2.onnx`, no TensorFlow/Keras required) with lazy optional legacy `opennsfw2` fallback moved to `requirements-optional.txt`.
 
 **Acceptance Criteria:** Occluded test frames preserve foreground objects cleanly; swappers can be switched without code changes; NSFW check runs without TensorFlow/Keras.
 

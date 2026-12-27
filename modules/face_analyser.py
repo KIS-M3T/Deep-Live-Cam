@@ -131,7 +131,7 @@ def _needs_landmark() -> bool:
         return True
     processors = getattr(modules.globals, "frame_processors", [])
     return any(p in processors for p in
-               ("face_enhancer", "face_enhancer_gpen256", "face_enhancer_gpen512"))
+               ("face_enhancer", "face_enhancer_gpen256", "face_enhancer_gpen512", "face_enhancer_codeformer"))
 
 
 def _is_dml() -> bool:
